@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { userRef } from "@/lib/data/users";
 import { adminBucket } from "@/lib/firebase/admin";
+import { dropPropertyFromTickets } from "@/lib/data/tickets";
 import type { Property, PropertyDocument, PropertyInputs } from "@/lib/types";
 
 // A user's properties and documents by uid, for callers that authenticate
@@ -98,6 +99,7 @@ export async function deletePropertyFor(uid: string, id: string): Promise<void> 
     }),
   );
   await properties(uid).doc(id).delete();
+  await dropPropertyFromTickets(uid, id);
 }
 
 export async function listDocumentsFor(uid: string, propertyId: string): Promise<PropertyDocument[]> {

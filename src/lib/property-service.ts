@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { verifySession, hasPlus, FREE_PROPERTY_LIMIT } from "@/lib/dal";
 import { userRef } from "@/lib/data/users";
 import { adminBucket } from "@/lib/firebase/admin";
+import { dropPropertyFromTickets } from "@/lib/data/tickets";
 import type { Property, PropertyInputs } from "@/lib/types";
 
 // Server actions for the user's properties (users/{uid}/properties/{id}).
@@ -92,6 +93,7 @@ export async function deleteProperty(id: string): Promise<void> {
     }),
   );
   await col(uid).doc(id).delete();
+  await dropPropertyFromTickets(uid, id);
 }
 
 // Used by the new-property form to group uploads before the property exists.

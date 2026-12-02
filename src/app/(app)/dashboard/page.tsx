@@ -12,6 +12,9 @@ import { VermoegensaufbauChart } from "@/features/wealth/components/Vermoegensau
 import { TodayGain } from "@/features/portfolio/components/TodayGain";
 import { WealthForces } from "@/features/portfolio/components/WealthForces";
 import { getAllProperties } from "@/lib/property-service";
+import { bookedItemsAction } from "@/lib/ticket-actions";
+import { effectiveInputs } from "@/features/tickets/engine";
+import type { TicketItem } from "@/features/tickets/types";
 import { calculatePortfolioKpis } from "@/features/portfolio/calculations";
 import { calculateDailyGain, calculateWealthForces } from "@/features/portfolio/forces";
 import {
@@ -26,22 +29,30 @@ const eur = (v: number) => formatCurrency(v, "de-DE");
 
 export default function DashboardPage() {
   const [properties, setProperties] = useState<Property[]>([]);
+  const [booked, setBooked] = useState<TicketItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    getAllProperties()
-      .then(setProperties)
+    Promise.all([getAllProperties(), bookedItemsAction().catch(() => [] as TicketItem[])])
+      .then(([props, items]) => {
+        setProperties(props);
+        setBooked(items);
+      })
       .finally(() => setLoading(false));
   }, []);
 
+  // Charts: original inputs plus the booked tickets' deltas. Today's numbers:
+  // the inputs as of now (rent and cost changes that already started).
   const portfolio = properties.map((p) => ({
     id: p.id,
     name: p.name,
     address: p.address,
     inputs: p.inputs,
+    items: booked.filter((it) => it.propertyId === p.id),
   }));
-  const kpis = calculatePortfolioKpis(portfolio);
-  const forces = calculateWealthForces(portfolio);
+  const today = portfolio.map((p) => ({ ...p, inputs: effectiveInputs(p.inputs, p.items), items: undefined }));
+  const kpis = calculatePortfolioKpis(today);
+  const forces = calculateWealthForces(today);
   const cashFlowSeries = calculatePortfolioCashFlowSeries(portfolio);
   const appreciationSeries = calculatePortfolioAppreciationSeries(portfolio);
   const wealthSeries = calculatePortfolioWealthSeries(portfolio);

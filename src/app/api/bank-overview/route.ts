@@ -1,11 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/firebase/session";
 import { hasPlus } from "@/lib/dal";
-import { getUserDoc, userRef } from "@/lib/data/users";
 import { launchBrowser } from "@/lib/pdf/chromium";
-import { buildBankOverview } from "@/features/bank-overview/overview";
-import { renderBankOverviewHtml } from "@/features/bank-overview/render-html";
-import type { Property, PropertyInputs } from "@/lib/types";
+import { bankOverviewHtml } from "@/features/bank-overview/for-user";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -20,21 +17,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "payment_required" }, { status: 402 });
   }
 
-  const [doc, snap] = await Promise.all([
-    getUserDoc(user.uid),
-    userRef(user.uid).collection("properties").orderBy("created_at", "asc").get(),
-  ]);
-  const properties: Property[] = snap.docs.map((d) => ({
-    id: d.id,
-    user_id: user.uid,
-    name: d.get("name") ?? "",
-    address: d.get("address") ?? null,
-    inputs: d.get("inputs") as PropertyInputs,
-    created_at: d.get("created_at"),
-    updated_at: d.get("updated_at"),
-  }));
-  const owner = doc?.displayName || user.email;
-  const html = renderBankOverviewHtml(buildBankOverview(properties, owner ?? null));
+  const html = await bankOverviewHtml(user.uid, user.email);
 
   if (!wantPdf) {
     return new NextResponse(html, {

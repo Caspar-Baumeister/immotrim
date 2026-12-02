@@ -26,8 +26,11 @@ import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { DocumentUpload } from "@/features/property-input/components/DocumentUpload";
+import { listTicketsAction } from "@/lib/ticket-actions";
+import { effectiveInputs } from "@/features/tickets/engine";
+import type { Ticket } from "@/features/tickets/types";
 import type { AppliedPatch } from "@/features/property-input/extraction-types";
-import { FileText } from "lucide-react";
+import { ClipboardList, FileText } from "lucide-react";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -43,6 +46,14 @@ export default function PropertyInsightsPage({ params }: Props) {
 
   // Documents drawer (add docs later → re-extract → recalculate)
   const [showDocs, setShowDocs] = useState(false);
+
+  // Tickets that touch this property; booked ones count in today's numbers.
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  useEffect(() => {
+    listTicketsAction()
+      .then((all) => setTickets(all.filter((tk) => tk.items.some((it) => it.propertyId === id))))
+      .catch(() => setTickets([]));
+  }, [id]);
 
   useEffect(() => {
     getProperty(id).then((p) => {
@@ -70,7 +81,11 @@ export default function PropertyInsightsPage({ params }: Props) {
     );
   }
 
-  const inputs = property.inputs;
+  const booked = tickets
+    .filter((tk) => tk.status === "gebucht")
+    .flatMap((tk) => tk.items)
+    .filter((it) => it.propertyId === id);
+  const inputs = effectiveInputs(property.inputs, booked);
 
   // Apply reviewed extraction values to the saved property and persist.
   // Charts/metrics recompute automatically once `property` state updates.
@@ -158,6 +173,12 @@ export default function PropertyInsightsPage({ params }: Props) {
             <FileText className="h-3 w-3" />
             {t("documents.navButton")}
           </Button>
+          <Link href="/tickets/neu">
+            <Button variant="outline" size="sm" className="gap-1.5 text-xs border-border hover:bg-muted/50">
+              <ClipboardList className="h-3 w-3" />
+              Neues Ticket
+            </Button>
+          </Link>
           <Link href={`/property/${id}/edit`}>
             <Button
               variant="outline"
@@ -169,6 +190,25 @@ export default function PropertyInsightsPage({ params }: Props) {
             </Button>
           </Link>
         </div>
+
+        {tickets.length > 0 && (
+          <div className="bg-card border border-border rounded-xl p-4">
+            <p className="text-sm font-semibold text-[var(--ink)]">Tickets</p>
+            <p className="text-[11px] text-muted-foreground mb-2">
+              Gebuchte Tickets sind in den Zahlen dieser Seite enthalten.
+            </p>
+            <div className="flex flex-col divide-y divide-border">
+              {tickets.map((tk) => (
+                <Link key={tk.id} href={`/tickets/${tk.id}`} className="flex items-center justify-between gap-3 py-2 text-sm hover:text-[var(--ink)]">
+                  <span className="truncate text-foreground">{tk.title}</span>
+                  <span className={`shrink-0 text-xs font-semibold ${tk.status === "gebucht" ? "text-emerald-400" : "text-muted-foreground"}`}>
+                    {tk.status === "gebucht" ? "Gebucht" : "Entwurf"}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Documents drawer — upload, extract, review diff, recalculate in place */}
         {showDocs && (
@@ -183,7 +223,7 @@ export default function PropertyInsightsPage({ params }: Props) {
             </div>
             <DocumentUpload
               target={{ propertyId: id }}
-              current={{ name: property.name, address: property.address ?? "", inputs }}
+              current={{ name: property.name, address: property.address ?? "", inputs: property.inputs }}
               onApply={applyPatch}
             />
           </div>

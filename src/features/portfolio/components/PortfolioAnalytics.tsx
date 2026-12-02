@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { effectiveInputs } from "@/features/tickets/engine";
 import { useTranslations } from "next-intl";
 import { PortfolioKpiPanel } from "@/features/portfolio/components/PortfolioKpiPanel";
 import { ChartCard } from "@/components/shared/ChartCard";
@@ -36,7 +37,10 @@ export function PortfolioAnalytics({
   const [ekTilgung, setEkTilgung] = useState(false);
   const [ekWertzuwachs, setEkWertzuwachs] = useState(false);
 
-  const kpis = calculatePortfolioKpis(portfolioInputs);
+  // Today's numbers use the inputs as of now; the charts add booked tickets.
+  const kpis = calculatePortfolioKpis(
+    portfolioInputs.map((p) => ({ ...p, inputs: effectiveInputs(p.inputs, p.items ?? []), items: undefined })),
+  );
 
   const cashFlowSeries = calculatePortfolioCashFlowSeries(portfolioInputs);
   const amortizationSeries = calculatePortfolioAmortizationSeries(portfolioInputs);

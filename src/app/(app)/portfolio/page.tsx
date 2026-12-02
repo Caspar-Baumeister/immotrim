@@ -9,6 +9,8 @@ import { PortfolioAnalytics } from "@/features/portfolio/components/PortfolioAna
 import { useAccount } from "@/features/account/account-context";
 import { Button } from "@/components/ui/button";
 import { getAllProperties } from "@/lib/property-service";
+import { bookedItemsAction } from "@/lib/ticket-actions";
+import type { TicketItem } from "@/features/tickets/types";
 import { type Property } from "@/lib/types";
 import { calculatePortfolioKpis } from "@/features/portfolio/calculations";
 import { formatCurrency, formatPercent } from "@/lib/utils";
@@ -20,9 +22,12 @@ export default function PortfolioPage() {
   const [loading, setLoading] = useState(true);
   const { plus, freePropertyLimit } = useAccount();
 
+  const [booked, setBooked] = useState<TicketItem[]>([]);
+
   const loadProperties = () => {
-    getAllProperties().then((ps) => {
+    Promise.all([getAllProperties(), bookedItemsAction().catch(() => [] as TicketItem[])]).then(([ps, items]) => {
       setProperties(ps);
+      setBooked(items);
       setLoading(false);
     });
   };
@@ -36,6 +41,7 @@ export default function PortfolioPage() {
     name: p.name,
     address: p.address,
     inputs: p.inputs,
+    items: booked.filter((it) => it.propertyId === p.id),
   }));
 
   // Free accounts track one property; the next one needs Plus.

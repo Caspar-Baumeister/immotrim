@@ -1,4 +1,4 @@
-import { LayoutDashboard, Building2, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Building2, ClipboardList, type LucideIcon } from "lucide-react";
 
 // Single source of truth for the app's primary navigation.
 export type NavItemDef = {
@@ -13,4 +13,5 @@ export type NavItemDef = {
 export const NAV_ITEMS: NavItemDef[] = [
   { href: "/dashboard", labelKey: "dashboard", icon: LayoutDashboard, also: ["/bankuebersicht"] },
   { href: "/portfolio", labelKey: "immobilien", icon: Building2, also: ["/property"] },
+  { href: "/tickets", labelKey: "tickets", icon: ClipboardList },
 ];

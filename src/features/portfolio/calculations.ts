@@ -1,4 +1,5 @@
 import type { PropertyInputs } from "@/lib/types";
+import type { TicketItem } from "@/features/tickets/types";
 import { calculateCashFlow } from "@/features/cash-flow/calculations";
 import { calculateMortgage, currentLoanState } from "@/features/mortgage/calculations";
 import { calculateTax } from "@/features/tax/calculations";
@@ -8,6 +9,8 @@ export type PortfolioProperty = {
   name: string;
   address: string | null;
   inputs: PropertyInputs;
+  /** Booked ticket items of this property; the projection includes them. */
+  items?: TicketItem[];
 };
 
 export type PortfolioMetrics = {

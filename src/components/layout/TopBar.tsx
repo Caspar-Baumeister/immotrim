@@ -70,13 +70,13 @@ export function TopBar({ title, subtitle, stats, userEmail: userEmailProp = null
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm transition-colors",
+                  "flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 sm:px-2.5 py-1.5 text-sm transition-colors",
                   active
                     ? "bg-foreground/[0.07] text-foreground font-medium"
                     : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
                 )}
               >
-                <Icon className="h-4 w-4" />
+                <Icon className="hidden sm:block h-4 w-4" />
                 {tNav(item.labelKey)}
               </Link>
             );

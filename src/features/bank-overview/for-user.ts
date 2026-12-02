@@ -1,6 +1,8 @@
 import "server-only";
 import { getUserDoc } from "@/lib/data/users";
 import { listProperties } from "@/lib/data/portfolio";
+import { bookedItems } from "@/lib/data/tickets";
+import { effectiveInputs } from "@/features/tickets/engine";
 import { launchBrowser } from "@/lib/pdf/chromium";
 import { buildBankOverview } from "./overview";
 import { renderBankOverviewHtml } from "./render-html";
@@ -15,7 +17,12 @@ export async function bankOverviewHtml(
   email: string | null,
   opts: { name?: string | null; ids?: string[] | null } = {},
 ): Promise<string> {
-  const [doc, all] = await Promise.all([getUserDoc(uid), listProperties(uid)]);
+  const [doc, listed, booked] = await Promise.all([getUserDoc(uid), listProperties(uid), bookedItems(uid)]);
+  // Booked tickets that already started (rent and cost changes) count.
+  const all = listed.map((p) => ({
+    ...p,
+    inputs: effectiveInputs(p.inputs, booked.filter((it) => it.propertyId === p.id)),
+  }));
   const properties = opts.ids?.length
     ? opts.ids.map((id) => all.find((p) => p.id === id)).filter((p) => p !== undefined)
     : all;

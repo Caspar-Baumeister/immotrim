@@ -6,6 +6,7 @@ import type { EKRenditeYear } from "@/features/returns/calculations";
 import type { MietrenditeYear } from "@/features/cap-rate/calculations";
 import type { WealthYear } from "@/features/wealth/calculations";
 import type { PortfolioProperty } from "./calculations";
+import { itemDeltas, type YearDelta } from "@/features/tickets/engine";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Portfolio chart series — forward projection on a single calendar timeline
@@ -55,7 +56,7 @@ function nebenkostenEurOf(inputs: PropertyInputs): number {
 }
 
 /** One projected calendar year for a single property. */
-type PropertyYear = {
+export type PropertyYear = {
   calendarYear: number;
   // cash flow
   kaltmiete: number;
@@ -106,7 +107,8 @@ function projectProperty(
   mortgage: MortgageMetrics,
   currentYear: number,
   fromYear: number,
-  toYear: number
+  toYear: number,
+  deltas?: Map<number, YearDelta>,
 ): PropertyYear[] {
   const startYear = startYearOf(inputs);
   const totalYears = mortgage.totalYears;
@@ -150,7 +152,9 @@ function projectProperty(
     const principal = sched?.principal ?? 0;
     const balance = sched?.balance ?? 0;
 
-    const cashFlow = yearNetRent - yearRate - annualRuecklagen - annualNicht;
+    // Booked tickets (rent changes, repairs, Sondertilgung ...) on top.
+    const dl = deltas?.get(calendarYear);
+    const cashFlow = yearNetRent - yearRate - annualRuecklagen - annualNicht + (dl?.cash ?? 0);
 
     // Value: today's value = purchase price compounded over elapsed years
     // (same basis as the portfolio KPI panel). Restschuld pairs with it.
@@ -164,25 +168,28 @@ function projectProperty(
     // Only the calendar window [fromYear, toYear] is plotted, but the recoup
     // below is accumulated every year so past pay-backs already count by today.
     if (calendarYear >= fromYear && calendarYear <= toYear) {
+      const coldRent = yearColdRent + (dl?.coldRent ?? 0);
+      const yearPrincipal = principal + (dl?.principal ?? 0);
+      const yearBalance = Math.max(0, balance + (dl?.debt ?? 0));
       rows.push({
         calendarYear,
-        kaltmiete: yearColdRent,
+        kaltmiete: coldRent,
         leerstandVerlust: yearVacancy,
-        netRent: yearNetRent,
+        netRent: yearNetRent + (dl?.coldRent ?? 0) * (1 - vacancyRate),
         mortgage: yearRate,
         ruecklagen: annualRuecklagen,
         nichtUmlagefaehig: annualNicht,
         cashFlow,
-        principal,
+        principal: yearPrincipal,
         interest: sched?.interest ?? 0,
-        balance,
+        balance: yearBalance,
         immobilienwert,
-        restschuld: balance,
-        eigenkapital: immobilienwert - balance,
-        tilgung: principal,
+        restschuld: yearBalance,
+        eigenkapital: immobilienwert - yearBalance,
+        tilgung: yearPrincipal,
         wertwachstum,
-        wealthTotal: principal + cashFlow + wertwachstum,
-        annualColdRent: yearColdRent,
+        wealthTotal: yearPrincipal + cashFlow + wertwachstum,
+        annualColdRent: coldRent,
         kaufpreis: inputs.kaufpreis,
         effectiveEigenkapital: runningCapital,
       });
@@ -195,10 +202,10 @@ function projectProperty(
   return rows;
 }
 
-type Projection = { fromYear: number; toYear: number; rows: PropertyYear[][] };
+export type Projection = { fromYear: number; toYear: number; rows: PropertyYear[][] };
 
 /** Compute the shared calendar window and project every property onto it. */
-function projectPortfolio(properties: PortfolioProperty[]): Projection {
+export function projectPortfolio(properties: PortfolioProperty[]): Projection {
   if (properties.length === 0) return { fromYear: 0, toYear: -1, rows: [] };
 
   const fromYear = new Date().getFullYear();
@@ -209,9 +216,13 @@ function projectPortfolio(properties: PortfolioProperty[]): Projection {
   );
   const toYear = Math.max(fromYear, lastPayoffYear + POST_PAYOFF_TAIL);
 
-  const rows = properties.map((p, i) =>
-    projectProperty(p.inputs, mortgages[i], fromYear, fromYear, toYear)
-  );
+  const rows = properties.map((p, i) => {
+    const items = p.items ?? [];
+    const deltas = items.length
+      ? itemDeltas(p.inputs, mortgages[i], items, Math.min(fromYear, startYearOf(p.inputs)), toYear, fromYear)
+      : undefined;
+    return projectProperty(p.inputs, mortgages[i], fromYear, fromYear, toYear, deltas);
+  });
 
   return { fromYear, toYear, rows };
 }
