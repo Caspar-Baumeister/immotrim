@@ -109,3 +109,19 @@ Nicht getestet: Stripe-Checkout (Klick vom Sicherheitsfilter blockiert, Code unv
 - Neu: Dach über drei steigenden Balken, der letzte grün (Caspars Wahl, Entwurf D). Datei `public/immotrim-mark.svg`, bewusst neuer Name, weil `next/image` den alten Pfad cacht. Favicon `src/app/icon.png` auf dunkler Kachel.
 - In `~/Code/immotrim-promo` ebenfalls getauscht, `immotrim-promo.mp4`, `bank.mp4` und `poster-bank.jpg` neu gerendert.
 - Offen: Die iPhone-App hat ihr eigenes Icon, das ist nicht angefasst.
+
+## 5. Update: Livegang, Supabase gelöscht, Tickets (02.12.2026)
+
+### 5.1 Live und aufgeräumt
+- Dunkles Design (Abschnitt 4) und die App-Schnittstellen `/api/mobile/*` samt Upload-Seite `/hochladen` sind seit 02.12. auf main und live (Merge von `relaunch-firebase` und `mobile-firebase`).
+- Umzug geprüft (nur Anzahlen, nur lesend): Firebase hat 15 Konten, 12 Immobilien, 18 Dokumente mit Dateien, wie beim Umzug am 06.11. Stripe: zwei aktive Immotrim-Abos (9,99 € im Monat, 99 € im Jahr), beide mit Firebase-Konto verknüpft, zwei gekündigt.
+- Supabase-Projekte „Immotrim“ und „Immotrim Staging“ nach Caspars OK gelöscht. Damit sind auch die 32 alten Selbstauskunft- und Wunschlisten-Dateien weg, die bewusst nicht umgezogen wurden. Das Supabase-Projekt „shipreels“ gehört zu einem anderen Vorhaben und bleibt.
+
+### 5.2 Tickets (Branch `tickets`, Vorschau, noch nicht live)
+- Ein Ticket fasst Änderungen an einer oder mehreren Immobilien zusammen. Vorlagen: Handwerker, Mietänderung, Einmalzahlung (Einnahme oder Ausgabe), Sondertilgung, Modernisierung, Mietausfall, Kosten ändern. Steuerlich: sofort absetzen, auf 2 bis 5 Jahre verteilen (§ 82b EStDV), über die AfA, nicht absetzbar; Einnahmen steuerpflichtig oder nicht.
+- Entwurf und Buchen (Caspars Wahl): Ein Entwurf ist nur Vorschau. Gebuchte Tickets zählen in Dashboard, Immobilien-Analyse, Immobilienseite und Bankenübersicht.
+- Rechenweg (`src/features/tickets/engine.ts`): pro Kalenderjahr Änderungen an Cashflow, steuerlichem Ergebnis, Restschuld, Tilgung und Kaltmiete. Die Portfolio-Projektion addiert sie, so stecken gebuchte Tickets in allen Grafiken. Die Zahlen „heute“ nutzen Miet- und Kostenänderungen, die schon begonnen haben (`effectiveInputs`). Steuerwirkung mit dem Grenzsteuersatz der Immobilie, ohne Steuerangaben angenommen 35 %. Sondertilgung: Rate bleibt, die gesparten Zinsen tilgen zusätzlich. Warnung bei anschaffungsnahen Herstellungskosten (über 15 % des Gebäudewerts netto in den ersten drei Jahren).
+- Editor `/tickets/[id]`: Vorlagen links, rechts vorher und nachher für jede betroffene Immobilie oder das Portfolio, Steuer im ersten Jahr und danach, Cashflow über 10 Jahre als Grafik.
+- App-Schnittstelle: `/api/mobile/tickets` (GET, POST) und `/api/mobile/tickets/{id}` (PATCH, DELETE). Daten unter `users/{uid}/tickets/{id}`. Beim Löschen einer Immobilie verschwinden ihre Positionen aus allen Tickets.
+- Geprüft: Rechenfälle mit festen Zahlen (zum Beispiel 6.000 € Handwerker sofort bei 42 %: 2.520 € Steuerersparnis; verteilt auf 3 Jahre: 840 € pro Jahr; 20.000 € Sondertilgung: Restschuld nach 10 Jahren 27.022 € niedriger), lokal im Browser gegen die Emulatoren Ticket angelegt, gebucht, im Dashboard und auf der Immobilienseite gesehen, Handybreite ohne waagerechtes Scrollen. `tsc` und `eslint` sauber.
+- Grenzen: Die Grafiken der Immobilienseite rechnen ab Kauf und nehmen die heutigen Werte (also eine gebuchte Mietänderung) für alle Jahre. Eine Sondertilgung ändert die Restschuld in den Zahlen „heute“ noch nicht, nur in der Projektion.
