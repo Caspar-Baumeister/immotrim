@@ -80,7 +80,7 @@ export default function UploadPage() {
       <div className="flex-1 p-4 sm:p-6">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
           <div>
-            <h1 className="text-xl font-semibold text-foreground">Unterlagen einer Immobilie hochladen</h1>
+            <h1 className="text-xl font-semibold text-[var(--ink)]">Unterlagen einer Immobilie hochladen</h1>
             <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
               Kaufvertrag, Darlehensvertrag, Mietvertrag oder Hausgeldabrechnung. Immotrim liest die Zahlen aus und
               legt die Immobilie an. Sie erscheint danach auch in der App.
@@ -105,9 +105,9 @@ export default function UploadPage() {
             }`}
           >
             {uploading ? (
-              <Loader2 className="h-7 w-7 animate-spin text-[#6c5ce7]" />
+              <Loader2 className="h-7 w-7 animate-spin text-[var(--violet)]" />
             ) : (
-              <Upload className="h-7 w-7 text-[#6c5ce7]" />
+              <Upload className="h-7 w-7 text-[var(--violet)]" />
             )}
             <span className="text-sm font-semibold text-foreground">
               {uploading ? "Wird hochgeladen" : "Dateien hierher ziehen oder klicken"}
@@ -143,7 +143,7 @@ export default function UploadPage() {
                 type="button"
                 onClick={read}
                 disabled={reading || uploading}
-                className="mt-1 inline-flex items-center justify-center gap-2 rounded-lg bg-[#6c5ce7] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#5b4bd6] disabled:opacity-60"
+                className="mt-1 inline-flex items-center justify-center gap-2 rounded-lg bg-[#6c5ce7] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#7b6cf0] disabled:opacity-60"
               >
                 {reading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
                 {reading ? "Wird ausgelesen, das dauert bis zu einer Minute" : "Auslesen und Immobilie anlegen"}
@@ -152,19 +152,19 @@ export default function UploadPage() {
           )}
 
           {error && (
-            <p className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-500">{error}</p>
+            <p className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">{error}</p>
           )}
 
           {result && (
             <div className="flex items-start gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-5">
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" />
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
               <div className="flex-1">
                 <p className="text-sm font-semibold text-foreground">„{result.name}“ ist angelegt</p>
                 <p className="mt-0.5 text-sm text-muted-foreground">
                   {result.found} Angaben ausgelesen. Prüfe sie kurz und ergänze, was fehlt.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-4 text-sm font-medium">
-                  <Link href={`/property/${result.propertyId}`} className="text-[#6c5ce7] hover:underline">
+                  <Link href={`/property/${result.propertyId}`} className="text-[var(--violet)] hover:underline">
                     Immobilie ansehen
                   </Link>
                   <button type="button" onClick={() => setResult(null)} className="text-muted-foreground hover:text-foreground">
