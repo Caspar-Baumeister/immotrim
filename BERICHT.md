@@ -170,3 +170,13 @@ Nicht getestet: Stripe-Checkout (Klick vom Sicherheitsfilter blockiert, Code unv
 - Die Vergangenheit ist nur so gut wie die Daten: Die Fürbringerstraße zählt seit 11/2024 mit 1.390 € Miete, obwohl Caspar bis Mitte 2026 selbst dort wohnte. Dafür fehlt ein Ticket oder ein anderer Kreditbeginn.
 - Frage an Caspar: Wertsteigerung auch aus Immobilienseite, Immobilien-Analyse und Landingpage nehmen?
 - iPhone-App hat den Abschnitt nicht.
+
+## Update: Fairer S&P-500-Vergleich (19.12.2026)
+
+- Beide Seiten bekommen dasselbe Geld: Eigenkapital, Kaufnebenkosten, Tickets und Monate mit Zuzahlung, jeweils im echten Monat.
+- Überschüsse aus der Miete zählen als Ertrag der Immobilien. Der ETF gibt nichts ab.
+- Die Rücklage zählt nicht als Kosten, weil echte Reparaturen als Tickets drin sind. Für die Vergangenheit gibt es keinen pauschalen Leerstand.
+- Selbst bewohnte Monate (Fürbringer, Feb. 2025 bis Juni 2026) zählen mit der eingetragenen Miete als gesparte Miete. So hat Caspar es entschieden.
+- EK-Rendite aus Miete: echte letzte 12 Monate statt der Prognose.
+- Jede Karte und jede Zeile erklärt sich beim Drüberfahren.
+- Stand live: 195.039 € aus eigener Tasche, die Immobilien stehen bei 143.101 € (Kaufpreis minus Restschuld 110.204 € plus Überschüsse 32.897 €), der S&P 500 bei 227.952 €. Der Hauptgrund für den Abstand sind die Kaufnebenkosten von 72.735 €.
