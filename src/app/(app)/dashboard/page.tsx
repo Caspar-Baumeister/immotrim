@@ -68,6 +68,9 @@ export default function DashboardPage() {
   const appreciationSeries = calculatePortfolioAppreciationSeries(atCost);
   const wealthSeries = calculatePortfolioWealthSeries(atCost);
   const benchmark = calculateBenchmark(portfolio, series);
+  const benchmarkTax = portfolio.some((p) => p.inputs.tax)
+    ? calculateBenchmark(portfolio, series, new Date(), { withTax: true })
+    : null;
   const equityAtCost = kpis.totalPurchasePrice - kpis.outstandingLoanBalance;
   const ltv = kpis.totalPurchasePrice > 0
     ? (kpis.outstandingLoanBalance / kpis.totalPurchasePrice) * 100
@@ -127,6 +130,7 @@ export default function DashboardPage() {
 
             <BenchmarkSection
               benchmark={benchmark}
+              benchmarkTax={benchmarkTax}
               series={series}
               grossYieldPct={kpis.grossRentalYield}
               netYieldPct={kpis.netRentalYield}

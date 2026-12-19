@@ -14,6 +14,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useState } from "react";
 import { Info } from "lucide-react";
 import { Tooltip as HoverTip, TooltipContent as HoverTipContent, TooltipTrigger as HoverTipTrigger } from "@/components/ui/tooltip";
 import { formatCurrency, formatPercent } from "@/lib/utils";
@@ -55,6 +56,8 @@ const dateLabel = (iso: string) => {
 
 type Props = {
   benchmark: Benchmark;
+  /** The same comparison with income tax on the property side (AfA, interest, costs). null without tax details. */
+  benchmarkTax?: Benchmark | null;
   series: IndexSeries | null;
   /** Today's yields from the portfolio KPIs, %. */
   grossYieldPct: number;
@@ -71,12 +74,16 @@ type Props = {
  * an S&P 500 ETF bought with every euro paid in. Every number explains itself
  * on hover.
  */
-export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYieldPct, taxPerYear }: Props) {
+export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPct, netYieldPct, taxPerYear }: Props) {
+  const [withTax, setWithTax] = useState(false);
+  const canTax = benchmarkTax != null && benchmarkTax.taxedCount > 0;
+  const b = withTax && canTax ? benchmarkTax! : benchmark;
+  const taxOn = withTax && canTax;
   if (b.months.length === 0) return null;
 
   const rentReturnNow = b.trailingCapital > 0 ? (b.trailingGain / b.trailingMonths) * 12 / b.trailingCapital * 100 : 0;
   const rentReturnAfterTax =
-    taxPerYear != null && b.trailingCapital > 0
+    !taxOn && taxPerYear != null && b.trailingCapital > 0
       ? (((b.trailingGain / b.trailingMonths) * 12 + taxPerYear) / b.trailingCapital) * 100
       : null;
   const hasIndex = b.index != null;
@@ -110,12 +117,45 @@ export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYield
   return (
     <div className="grid grid-cols-1 gap-3 xl:grid-cols-[1.55fr_1fr]">
       <section className="bg-card border border-border rounded-xl p-5 flex flex-col gap-5 min-w-0">
-        <div>
-          <h3 className="text-sm font-semibold text-[var(--ink)]">Dein Geld im Vergleich zum S&amp;P 500</h3>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Dasselbe Geld aus deiner Tasche, einmal in deinen Immobilien und einmal im S&amp;P 500. Fahr über eine Zahl
-            für die Erklärung.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-[var(--ink)]">Dein Geld im Vergleich zum S&amp;P 500</h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Dasselbe Geld aus deiner Tasche, einmal in deinen Immobilien und einmal im S&amp;P 500. Fahr über eine Zahl
+              für die Erklärung.
+            </p>
+          </div>
+          {canTax && (
+            <Explain
+              hint={
+                <>
+                  Aus: alles vor Steuern.
+                  <br />
+                  An: Bei den Immobilien zählt jeden Monat die Steuerwirkung mit. Miete minus AfA, Zinsen, nicht
+                  umlagefähige Kosten und absetzbare Tickets, mal deinem Steuersatz. Ein Verlust ist Ersparnis, ein Gewinn
+                  kostet Steuer. Beim S&amp;P 500 fällt keine Steuer an, weil du nicht verkauft hättest.
+                </>
+              }
+            >
+              <button
+                type="button"
+                role="switch"
+                aria-checked={taxOn}
+                onClick={() => setWithTax((v) => !v)}
+                className="flex shrink-0 items-center gap-2 rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground hover:text-[var(--ink)] transition-colors"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`relative h-4 w-7 rounded-full transition-colors ${taxOn ? "bg-emerald-500" : "bg-white/15"}`}
+                >
+                  <span
+                    className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all ${taxOn ? "left-3.5" : "left-0.5"}`}
+                  />
+                </span>
+                Mit Steuern (AfA)
+              </button>
+            </Explain>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -143,12 +183,14 @@ export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYield
                 <HintRows
                   rows={[
                     ["Kaufpreis minus Restschuld", eur(debtNow)],
-                    ["Überschüsse aus der Miete", eur(b.received)],
+                    [taxOn ? "Überschüsse nach Steuern" : "Überschüsse aus der Miete", eur(b.received)],
                   ]}
                   total={["Summe", eur(b.property)]}
                 />
                 Ohne Wertsteigerung: Die Wohnungen zählen mit dem Kaufpreis. Die Tilgung steckt in der gesunkenen
                 Restschuld.
+                {taxOn &&
+                  ` In den Überschüssen steckt die Steuer: ${signedEur(b.tax)} (${b.tax >= 0 ? "Ersparnis" : "zu zahlen"}), bei ${eur(b.afa)} AfA.`}
               </>
             }
           >
@@ -162,7 +204,8 @@ export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYield
               hasIndex ? (
                 <>
                   Jeder Euro aus deiner Tasche geht im selben Monat in einen thesaurierenden S&amp;P-500-ETF in Euro,
-                  mit Kursgewinnen und Dividenden. Es wird nichts entnommen, weil der ETF keine Miete auszahlt. {priceLabel}.
+                  mit Kursgewinnen und Dividenden. Es wird nichts entnommen, weil der ETF keine Miete auszahlt. Keine
+                  Steuer, weil nichts verkauft ist (die kleine jährliche Vorabpauschale ist nicht gerechnet). {priceLabel}.
                 </>
               ) : (
                 "Für Käufe vor Juni 2010 gibt es keinen Vergleichskurs."
@@ -192,6 +235,18 @@ export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYield
               </div>
             </Explain>
           ))}
+          {taxOn && (
+            <Explain
+              hint={`Steuerwirkung seit ${sinceLabel}: Miete minus ${eur(b.afa)} AfA, Zinsen, nicht umlagefähige Kosten und absetzbare Tickets, mal deinem Steuersatz. Plus heißt Ersparnis, minus heißt Steuer. Gerechnet im Monat, in dem sie entsteht, in Wirklichkeit kommt sie mit dem Steuerbescheid. Sie steckt schon in den Überschüssen.`}
+            >
+              <div className="flex justify-between gap-3 text-xs">
+                <span className="text-muted-foreground truncate underline decoration-dotted decoration-muted-foreground/40 underline-offset-2">
+                  darin Steuer
+                </span>
+                <span className={`tabular-nums ${b.tax < 0 ? "text-red-400" : "text-emerald-400"}`}>{signedEur(b.tax)}</span>
+              </div>
+            </Explain>
+          )}
           <Explain hint="Monate, in denen nach Rate und nicht umlagefähigen Kosten Geld übrig blieb, plus einmalige Einnahmen. Dieses Geld ist bei dir angekommen und zählt als Ertrag der Immobilien.">
             <div className="flex justify-between gap-3 text-xs">
               <span className="text-muted-foreground truncate underline decoration-dotted decoration-muted-foreground/40 underline-offset-2">
@@ -206,7 +261,8 @@ export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYield
           Immobilien zählen mit dem Kaufpreis, ohne geschätzte Wertsteigerung. Miete so, wie sie gebucht ist: ohne
           pauschalen Leerstand, Ausfälle und Minderungen nur aus Tickets. Monate, in denen du selbst drin gewohnt hast,
           zählen mit der eingetragenen Miete, weil du dir diese Miete gespart hast. Die Rücklage zählt nicht als Kosten, weil sie bei
-          der Eigentümergemeinschaft liegt und echte Reparaturen als Tickets drin sind. Alles vor Steuern.
+          der Eigentümergemeinschaft liegt und echte Reparaturen als Tickets drin sind.
+          {taxOn ? " Immobilien nach Steuern mit AfA, S&P 500 ohne Steuer, weil nichts verkauft ist." : " Alles vor Steuern."}
           {priceLabel ? ` ${priceLabel}.` : ""}
         </p>
       </section>
@@ -227,14 +283,14 @@ export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYield
             hint={
               <>
                 Mietergebnis der letzten {b.trailingMonths} Monate aufs Jahr gerechnet: Kaltmiete minus nicht umlagefähige
-                Kosten und Zinsen ({eur((b.trailingGain / Math.max(1, b.trailingMonths)) * 12)} pro Jahr), geteilt durch dein
+                Kosten und Zinsen{taxOn ? ", plus Steuerwirkung" : ""} ({eur((b.trailingGain / Math.max(1, b.trailingMonths)) * 12)} pro Jahr), geteilt durch dein
                 eingesetztes Geld aus Eigenkapital, Kaufnebenkosten und Tickets ({eur(b.trailingCapital)}). Die Tilgung
                 zählt als Ertrag, weil die Miete sie bezahlt.
                 {rentReturnAfterTax != null && " Nach Steuern: dasselbe plus die Steuerwirkung aus der Übersicht."}
               </>
             }
           >
-            letzte 12 Monate
+            letzte 12 Monate{taxOn ? ", nach Steuern" : ""}
             {rentReturnAfterTax != null && `, nach Steuern ${formatPercent(rentReturnAfterTax, 1)}`}
           </Stat>
           <Stat
@@ -266,7 +322,8 @@ export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYield
         <p className="text-[11px] leading-relaxed text-muted-foreground">
           Balken: Mietergebnis des Jahres (Kaltmiete minus nicht umlagefähige Kosten und Zinsen) geteilt durch dein
           eingesetztes Geld im Schnitt. Mietänderungen und Ausfälle aus Tickets gelten ab ihrem Monat. Angebrochene Jahre
-          sind nicht hochgerechnet, der S&amp;P 500 läuft über dieselben Monate. Vor Steuern.
+          sind nicht hochgerechnet, der S&amp;P 500 läuft über dieselben Monate.
+          {taxOn ? " Balken der Immobilien nach Steuern, S&P 500 ohne Steuer." : " Vor Steuern."}
         </p>
       </section>
     </div>

@@ -92,6 +92,12 @@ export type Benchmark = {
   indexReturnPct: number | null;
   indexAnnualised: boolean;
   firstYm: string | null;
+  /** Income tax effect so far, €: positive = saving. 0 before tax. */
+  tax: number;
+  /** Depreciation so far, €. */
+  afa: number;
+  /** Properties with tax details that count in `tax`. */
+  taxedCount: number;
   /** Rent result of the last (up to) twelve months, €. */
   trailingGain: number;
   /** Average capital at work in those months, €. */
@@ -116,6 +122,10 @@ type PropertyMonth = {
   topUp: number;
   /** Rent minus costs and rate (can be negative), €. */
   running: number;
+  /** Income tax effect of the month, €: positive = saving. 0 without tax. */
+  tax: number;
+  /** Depreciation of the month, €. 0 without tax. */
+  afa: number;
   /** Rent minus costs and the month's interest, €: the rent result. */
   gain: number;
   equity: number;
@@ -129,7 +139,7 @@ type PropertyMonth = {
  * One property from its first month to `nowIdx`, keyed by month index.
  * Returns null when the property has no usable start date.
  */
-function propertyMonths(p: BenchmarkProperty, nowIdx: number): Map<number, PropertyMonth> | null {
+function propertyMonths(p: BenchmarkProperty, nowIdx: number, withTax: boolean): Map<number, PropertyMonth> | null {
   const { inputs } = p;
   // The loan start is the property's start everywhere else too (balance, charts);
   // the purchase date from the report details only steps in when it is missing.
@@ -161,9 +171,34 @@ function propertyMonths(p: BenchmarkProperty, nowIdx: number): Map<number, Prope
   let cost = inputs.kaufpreis;
   let capital = 0;
 
+  // Income tax (Vermietung und Verpachtung), month by month, as in features/tax:
+  // rent minus AfA, interest, non-allocable costs and deductible tickets.
+  const taxInfo = withTax ? inputs.tax : undefined;
+  const afaRate = (taxInfo?.afaPct ?? 2) / 100;
+  let afaBase = taxInfo ? taxInfo.bemessungsgrundlage * (taxInfo.gebaeudeanteilPct / 100) : 0;
+  const rateTax = taxInfo ? taxInfo.steuersatz / 100 : 0;
+  // Deductions spread over later months (Erhaltungsaufwand "verteilt").
+  const spread = new Map<number, number>();
+  const deduct = (from: number, amount: number, how: string | undefined, years: number | undefined) => {
+    if (!taxInfo || amount <= 0) return 0;
+    if (how === "keine") return 0;
+    if (how === "afa") {
+      afaBase += amount;
+      return 0;
+    }
+    if (how === "verteilt") {
+      const n = Math.min(5, Math.max(2, Math.round(years ?? 3))) * 12;
+      for (let k = 0; k < n; k++) spread.set(from + k, (spread.get(from + k) ?? 0) + amount / n);
+      return 0;
+    }
+    return amount; // "sofort"
+  };
+
   for (let i = start; i <= nowIdx; i++) {
     let ticketOut = 0;
     let ticketIn = 0;
+    let deductible = spread.get(i) ?? 0;
+    let taxableIncome = 0;
     let equityPaid = 0;
     let closingCosts = 0;
     if (i === start) {
@@ -177,15 +212,22 @@ function propertyMonths(p: BenchmarkProperty, nowIdx: number): Map<number, Prope
           break;
         case "handwerker":
           ticketOut += it.amount;
+          deductible += deduct(i, it.amount, it.tax, it.years);
           break;
         case "modernisierung":
           ticketOut += it.amount;
           cost += it.amount;
+          deductible += deduct(i, it.amount, it.tax, it.years);
           if (it.newRent != null && it.newRent > 0) rent = it.newRent;
           break;
         case "einmalzahlung":
-          if (it.direction === "einnahme") ticketIn += it.amount;
-          else ticketOut += it.amount;
+          if (it.direction === "einnahme") {
+            ticketIn += it.amount;
+            if (it.incomeTax !== "steuerfrei") taxableIncome += it.amount;
+          } else {
+            ticketOut += it.amount;
+            deductible += deduct(i, it.amount, it.costTax ?? "sofort", it.years);
+          }
           break;
         case "sondertilgung": {
           const paid = Math.min(it.amount, balance);
@@ -220,8 +262,12 @@ function propertyMonths(p: BenchmarkProperty, nowIdx: number): Map<number, Prope
       vacantMonths -= 1;
     }
     const operating = netRent - nicht;
-    const running = operating - rate;
-    const gain = operating - accruedInterest + ticketIn;
+    const afa = taxInfo ? (afaBase * afaRate) / 12 : 0;
+    const taxable = netRent + taxableIncome - nicht - accruedInterest - afa - deductible;
+    const tax = taxInfo ? -taxable * rateTax : 0;
+    // The tax counts in the month it arises (in reality with the tax return).
+    const running = operating - rate + tax;
+    const gain = operating - accruedInterest + ticketIn + tax;
     const topUp = Math.max(0, -running);
     capital += equityPaid + closingCosts + ticketOut;
 
@@ -230,6 +276,8 @@ function propertyMonths(p: BenchmarkProperty, nowIdx: number): Map<number, Prope
       received: Math.max(0, running) + ticketIn,
       topUp,
       running,
+      tax,
+      afa,
       gain,
       equity: cost - balance,
       capital,
@@ -245,10 +293,12 @@ export function calculateBenchmark(
   properties: BenchmarkProperty[],
   series: IndexSeries | null,
   now: Date = new Date(),
+  opts: { withTax?: boolean } = {},
 ): Benchmark {
   const nowIdx = now.getFullYear() * 12 + now.getMonth();
+  const withTax = opts.withTax === true;
   const perProperty = properties
-    .map((p) => propertyMonths(p, nowIdx))
+    .map((p) => propertyMonths(p, nowIdx, withTax))
     .filter((m): m is Map<number, PropertyMonth> => m != null && m.size > 0);
 
   const empty: Benchmark = {
@@ -270,6 +320,9 @@ export function calculateBenchmark(
     trailingGain: 0,
     trailingCapital: 0,
     trailingMonths: 0,
+    tax: 0,
+    afa: 0,
+    taxedCount: withTax ? properties.filter((p) => p.inputs.tax).length : 0,
   };
   if (perProperty.length === 0) return empty;
 
@@ -319,6 +372,8 @@ export function calculateBenchmark(
       totals.closingCosts += row.closingCosts;
       totals.ticketPayments += row.ticketPayments;
       totals.topUps += row.topUp;
+      totals.tax += row.tax;
+      totals.afa += row.afa;
       received += row.received;
     }
     invested += flow;
@@ -402,5 +457,8 @@ export function calculateBenchmark(
     trailingGain,
     trailingCapital,
     trailingMonths,
+    tax: totals.tax,
+    afa: totals.afa,
+    taxedCount: totals.taxedCount,
   };
 }
