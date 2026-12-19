@@ -131,3 +131,42 @@ Nicht getestet: Stripe-Checkout (Klick vom Sicherheitsfilter blockiert, Code unv
 - Branch `tickets` auf main, live auf www.immotrim.com. Live geprüft: `/api/mobile/tickets` liefert Caspars sechs gebuchte Tickets.
 - Caspars Konto mit seinen Belegen abgeglichen: Hausgeld aus den Wirtschaftsplänen (Fürbringer 48/57, Münchener 108/150, Stockholmer 37/19), Stockholmer Kredit 158.900 € zu 3,52 %, Fürbringer Zins 3,96 %. Sicherung der alten Werte in `.backup/` (nicht im Repo).
 - Fix: `/api/mobile/bank-overview` gab 502, weil Chromium für diese Route nicht mit ausgeliefert wurde. Route in `outputFileTracingIncludes` ergänzt.
+
+## 6. Update: Vergleich mit dem S&P 500 im Dashboard (19.12.2026)
+
+### 6.1 Was neu ist
+- Abschnitt „Dein Geld im Vergleich zum S&P 500“ in der Übersicht, nur Website: unterm Strich investiert, Immobilien heute, derselbe Geldfluss im S&P 500, dazu die Linien seit dem ersten Kauf.
+- Abschnitt „Rendite nur aus der Miete“: EK-Rendite aus Miete heute, S&P 500 pro Jahr seit dem Einstieg, Brutto- und Netto-Mietrendite, darunter Balken pro Kalenderjahr gegen den S&P 500.
+- Die Karten „Brutto-Mietrendite“ und „Eigenkapitalrendite“ sind aus dem Kennzahlen-Raster in diesen Abschnitt gewandert. Die EK-Rendite teilt jetzt durch Eigenkapital, Kaufnebenkosten und Tickets, vorher ohne Tickets.
+
+### 6.2 Rechenweg (`src/features/benchmark/calculations.ts`)
+- Monat für Monat ab Kreditbeginn bis heute, nur Vergangenheit. Geld rein: Eigenkapital und Kaufnebenkosten im ersten Monat, Zahlungen aus gebuchten Tickets, Monate, in denen die Miete Kosten und Rate nicht deckt. Geld raus: Überschüsse und einmalige Einnahmen. Pro Monat über alle Immobilien verrechnet.
+- Immobilien stehen mit dem Kaufpreis (plus gebuchte Modernisierungen) minus Restschuld. Keine Wertsteigerung, kein geschätzter Marktwert (Caspars Vorgabe vom 19.12.). Kaufnebenkosten und Reparaturen sind damit weg, deshalb liegt die Linie unter den Einzahlungen.
+- S&P 500: dieselben Beträge im selben Monat zum Monatsschlusskurs gekauft oder verkauft, Wert heute zum letzten Kurs. Kurs: iShares Core S&P 500 UCITS ETF (Acc) auf Xetra in Euro, thesaurierend, also mit Dividenden und Währung.
+- Rendite aus Miete pro Jahr: Kaltmiete minus Leerstand, nicht umlagefähige Kosten, Rücklage und die Zinsen des Monats, geteilt durch das im Schnitt eingesetzte Geld (Eigenkapital, Kaufnebenkosten, Tickets). Angebrochene Jahre sind nicht hochgerechnet, der S&P 500 läuft über dieselben Monate.
+- Restschuld wie in `currentLoanState`, ohne Sondertilgung stimmt sie mit der Karte „Restschuld“ überein. Eine gebuchte Sondertilgung senkt sie hier sofort, in den Zahlen „heute“ noch nicht.
+- Alles vor Steuern.
+
+### 6.3 Kursdaten
+- `src/lib/data/benchmark.ts` holt die Monatskurse von Yahoo (`SXR8.DE`), sechs Stunden zwischengespeichert, nur für eingeloggte Nutzer über `sp500SeriesAction`. Schlägt das fehl, greift die Kopie im Repo (`src/features/benchmark/sp500-eur.json`, Stand 18.12.2026); die Fußnote zeigt dann „gespeicherter Stand“.
+- Kurse gibt es ab Juni 2010. Für frühere Käufe fällt die S&P-Seite weg, mit Hinweis.
+
+### 6.4 Geprüft
+- Lokal gegen die Emulatoren mit einem Testkonto und einer Kopie von Caspars drei Immobilien und sechs Tickets: Teile der Einzahlungen ergeben die Summe, Kaufpreise minus Restschuld stimmen mit `currentLoanState` auf den Euro, EK-Rendite heute von Hand nachgerechnet. Desktop und Handybreite ohne waagerechtes Scrollen. `tsc`, `eslint` und `next build` sauber.
+- Nicht geprüft: der Kursabruf von Vercel aus (Yahoo kann Rechenzentren abweisen, dann greift die Kopie), Käufe vor 2010, Sondertilgung im Browser.
+
+### 6.5 Übersicht ohne Schätzwerte, mit Steuer (Caspars Vorgabe, 19.12.2026)
+- Wertsteigerung, geschätzter Marktwert und Inflation sind aus der Übersicht raus: „Heutiger Gewinn“ und „Was dein Vermögen gerade bewegt“ zeigen Tilgung, Cashflow vor Steuern und die Steuer auf die Vermietung. Die Summe ist damit nach Steuern.
+- Steuer (`forces.ts`): Miete nach Leerstand minus AfA, Zinsen der nächsten zwölf Raten und nicht umlagefähige Kosten, mal Grenzsteuersatz. Nur Objekte mit Steuerangaben. Einmalige Abzüge aus Tickets sind nicht enthalten, weil auch der Cashflow dort laufend gerechnet ist.
+- Karten: „Kaufpreise gesamt“ statt „Portfolio-Wert“, „Eigenkapital im Bestand“ ist Kaufpreise minus Restschuld, „Restschuld zu Kaufpreis“ statt „Beleihungsauslauf“. Eigenkapitalhebel vor Steuern ohne Wertsteigerung, Nachbeleihung bis 80 % der Kaufpreise.
+- Grafiken unten: Vermögensaufbau ohne Wertwachstum, „Kaufpreise und Schulden“ mit gleichbleibendem Kaufpreis. Die Cashflow-Grafik rechnet weiter mit der erwarteten Mietentwicklung.
+- EK-Rendite aus Miete zeigt zusätzlich den Wert nach Steuern. Der Vergleich mit dem S&P 500 bleibt vor Steuern.
+- Nicht angefasst: Immobilienseite, Immobilien-Analyse, Bankenübersicht und Landingpage rechnen und werben weiter mit Wertsteigerung, die iPhone-App ebenso.
+
+### 6.6 Live (19.12.2026)
+- Nach Caspars OK auf main.
+
+### 6.7 Offen
+- Die Vergangenheit ist nur so gut wie die Daten: Die Fürbringerstraße zählt seit 11/2024 mit 1.390 € Miete, obwohl Caspar bis Mitte 2026 selbst dort wohnte. Dafür fehlt ein Ticket oder ein anderer Kreditbeginn.
+- Frage an Caspar: Wertsteigerung auch aus Immobilienseite, Immobilien-Analyse und Landingpage nehmen?
+- iPhone-App hat den Abschnitt nicht.

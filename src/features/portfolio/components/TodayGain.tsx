@@ -8,14 +8,17 @@ const cents = new Intl.NumberFormat("de-DE", {
   signDisplay: "exceptZero",
 });
 
-// "Heutiger Gewinn": the year's wealth forces as one day's figure, with the same
-// rows and bars as the forces on the landing page.
+// "Heutiger Gewinn": the year's wealth forces (principal, cash flow, tax) as one
+// day's figure.
 export function TodayGain({ gain }: { gain: DailyGain }) {
   const rows = [
     { label: "Schuldenabbau (Tilgung)", value: gain.principal, color: "var(--chart-principal)" },
     { label: "Cashflow vor Steuern", value: gain.cashFlow, color: "var(--chart-cashflow)" },
-    { label: "Wertsteigerung", value: gain.appreciation, color: "var(--chart-equity)" },
-    { label: "Inflation auf die Schulden", value: gain.inflationOnDebt, color: "var(--chart-returns)" },
+    {
+      label: gain.tax > 0 ? "Steuerersparnis" : "Steuer auf die Vermietung",
+      value: gain.tax,
+      color: "var(--chart-returns)",
+    },
   ];
   const largest = Math.max(...rows.map((r) => Math.abs(r.value)), 0.01);
 
@@ -31,8 +34,8 @@ export function TodayGain({ gain }: { gain: DailyGain }) {
           {cents.format(gain.total)}
         </p>
         <p className="mt-4 max-w-[420px] text-xs leading-relaxed text-muted-foreground">
-          Rechnerisch: die Jahreswerte deiner Immobilien geteilt durch die Tage des Jahres. Aufs Konto fließt davon nur
-          der Cashflow. Wertsteigerung und Inflation beruhen auf Annahmen.
+          Rechnerisch: die Jahreswerte deiner Immobilien geteilt durch die Tage des Jahres. Aufs Konto fließt davon der
+          Cashflow, die Steuer rechnet das Finanzamt mit deiner Erklärung ab. Ohne geschätzte Wertsteigerung.
         </p>
       </div>
       <div className="space-y-3.5">

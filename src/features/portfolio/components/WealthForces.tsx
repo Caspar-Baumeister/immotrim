@@ -1,13 +1,9 @@
 "use client";
 
-import { Info, TrendingUp, Wallet, Landmark, ArrowDownRight, Percent, Home, Scale } from "lucide-react";
+import { Info, Wallet, Landmark, ArrowDownRight, Receipt, Home, Scale } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatCurrency, formatPercent } from "@/lib/utils";
-import {
-  ASSUMED_INFLATION_PCT,
-  REFINANCE_LTV_PCT,
-  type WealthForces as Forces,
-} from "@/features/portfolio/forces";
+import { REFINANCE_LTV_PCT, type WealthForces as Forces } from "@/features/portfolio/forces";
 
 const eur = (v: number) => formatCurrency(Math.round(v), "de-DE");
 
@@ -18,8 +14,8 @@ type Row = {
   hint: string;
 };
 
-// "Was dein Vermögen gerade bewegt": every force in euros per year, so the
-// portfolio reads like a depot statement instead of a rent-minus-rate sum.
+// "Was dein Vermögen gerade bewegt": principal, cash flow and tax in euros per
+// year. No appreciation, market value or inflation: those would be guesses.
 export function WealthForces({ forces }: { forces: Forces }) {
   const rows: Row[] = [
     {
@@ -35,16 +31,17 @@ export function WealthForces({ forces }: { forces: Forces }) {
       hint: "Miete abzüglich Leerstand, nicht umlagefähiger Kosten, Rücklagen, Zins und Tilgung.",
     },
     {
-      icon: TrendingUp,
-      label: "Wertsteigerung",
-      value: forces.appreciation,
-      hint: "Heutiger Wert mal die erwartete Wertentwicklung pro Jahr, die du je Objekt hinterlegt hast.",
-    },
-    {
-      icon: Percent,
-      label: "Inflation auf die Schulden",
-      value: forces.inflationOnDebt,
-      hint: `Deine Restschuld bleibt nominal gleich, verliert aber an Kaufkraft. Bei ${ASSUMED_INFLATION_PCT} % Inflation ist das real ein Gewinn für dich.`,
+      icon: Receipt,
+      label: forces.tax > 0 ? "Steuerersparnis" : "Steuer auf die Vermietung",
+      value: forces.tax,
+      hint:
+        forces.taxedCount === 0
+          ? "Hinterlege je Objekt deine Steuerangaben, dann siehst du hier die Steuer auf deine Vermietung."
+          : `Miete minus Abschreibung (AfA), Zinsen und nicht umlagefähige Kosten, mal deinen Grenzsteuersatz. Ein Verlust senkt deine übrige Steuer.${
+              forces.taxedCount < forces.propertyCount
+                ? ` Gerechnet für ${forces.taxedCount} von ${forces.propertyCount} Objekten mit Steuerangaben.`
+                : ""
+            } Einmalige Abzüge aus Tickets sind nicht enthalten.`,
     },
   ];
 
@@ -54,11 +51,11 @@ export function WealthForces({ forces }: { forces: Forces }) {
         <div>
           <h3 className="text-sm font-semibold text-[var(--ink)]">Was dein Vermögen gerade bewegt</h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Alle Kräfte deines Portfolios für dieses Jahr, nicht nur Miete minus Rate.
+            Tilgung, Cashflow und Steuer für dieses Jahr, ohne geschätzte Wertsteigerung.
           </p>
         </div>
         <div className="text-right">
-          <p className="text-[11px] text-muted-foreground">Vermögenszuwachs pro Jahr</p>
+          <p className="text-[11px] text-muted-foreground">Vermögenszuwachs pro Jahr, nach Steuern</p>
           <p className={`text-xl font-semibold tabular-nums tracking-[-0.01em] ${forces.total >= 0 ? "text-emerald-400" : "text-red-400"}`}>
             {forces.total >= 0 ? "+" : ""}{eur(forces.total)}
           </p>
@@ -66,7 +63,7 @@ export function WealthForces({ forces }: { forces: Forces }) {
       </div>
 
       <TooltipProvider>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-x-6 gap-y-3">
           {rows.map((r) => (
             <ForceRow key={r.label} {...r} />
           ))}
@@ -78,7 +75,7 @@ export function WealthForces({ forces }: { forces: Forces }) {
           icon={Scale}
           label="Eigenkapitalhebel"
           value={formatPercent(forces.leveredReturnPct, 1)}
-          note={`Rendite auf dein Eigenkapital. Ohne Kredit wären es ${formatPercent(forces.unleveredReturnPct, 1)}.`}
+          note={`Cashflow und Tilgung auf dein Eigenkapital, vor Steuern. Ohne Kredit wären es ${formatPercent(forces.unleveredReturnPct, 1)}.`}
         />
         <Extra
           icon={Home}
@@ -92,7 +89,7 @@ export function WealthForces({ forces }: { forces: Forces }) {
           icon={Landmark}
           label="Nachbeleihung möglich"
           value={eur(forces.refinanceHeadroom)}
-          note={`Freier Spielraum bis ${REFINANCE_LTV_PCT} % des heutigen Werts, etwa für das nächste Objekt.`}
+          note={`Freier Spielraum bis ${REFINANCE_LTV_PCT} % der Kaufpreise, etwa für das nächste Objekt.`}
         />
       </div>
     </div>
