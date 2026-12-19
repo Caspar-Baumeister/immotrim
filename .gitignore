@@ -61,3 +61,4 @@ ui-debug.log
 
 # Supabase export used by scripts/go-live.sh (personal data, never commit)
 .migration/
+.backup/
