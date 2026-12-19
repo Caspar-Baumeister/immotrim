@@ -180,3 +180,6 @@ Nicht getestet: Stripe-Checkout (Klick vom Sicherheitsfilter blockiert, Code unv
 - EK-Rendite aus Miete: echte letzte 12 Monate statt der Prognose.
 - Jede Karte und jede Zeile erklärt sich beim Drüberfahren.
 - Stand live: 195.039 € aus eigener Tasche, die Immobilien stehen bei 143.101 € (Kaufpreis minus Restschuld 110.204 € plus Überschüsse 32.897 €), der S&P 500 bei 227.952 €. Der Hauptgrund für den Abstand sind die Kaufnebenkosten von 72.735 €.
+- Seit 19.12.2026 gibt es den Schalter „Mit Steuern (AfA)“, standardmäßig aus. Ist er an, zählt bei den Immobilien jeden Monat die Steuerwirkung: Miete minus AfA, Zinsen, nicht umlagefähige Kosten und absetzbare Tickets, mal Steuersatz. Der S&P 500 bleibt ohne Steuer, weil nichts verkauft ist. Die Vorabpauschale ist nicht gerechnet.
+  Stand: insgesamt 3.189 € Steuer, bei 16.865 € AfA. Stockholmer zahlt 3.680 €, Münchener spart 6.929 € (Sanierung sofort abgesetzt), Fürbringer zahlt 6.438 €.
+  Offen: Bei der Fürbringer wird die gesparte Miete aus der Zeit der Eigennutzung wie Mieteinnahme versteuert. Richtig wäre für diese Monate keine Steuer. Dafür fehlt eine Angabe „Eigennutzung von bis“.
