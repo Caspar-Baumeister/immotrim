@@ -63,11 +63,14 @@ export default function DashboardPage() {
   const kpis = calculatePortfolioKpis(today);
   const forces = calculateWealthForces(today);
   const cashFlowSeries = calculatePortfolioCashFlowSeries(portfolio);
-  const appreciationSeries = calculatePortfolioAppreciationSeries(portfolio);
-  const wealthSeries = calculatePortfolioWealthSeries(portfolio);
+  // No estimated values on this page: properties count at their purchase price.
+  const atCost = portfolio.map((p) => ({ ...p, inputs: { ...p.inputs, wertentwicklung: 0 } }));
+  const appreciationSeries = calculatePortfolioAppreciationSeries(atCost);
+  const wealthSeries = calculatePortfolioWealthSeries(atCost);
   const benchmark = calculateBenchmark(portfolio, series);
-  const ltv = kpis.estimatedPortfolioValue > 0
-    ? (kpis.outstandingLoanBalance / kpis.estimatedPortfolioValue) * 100
+  const equityAtCost = kpis.totalPurchasePrice - kpis.outstandingLoanBalance;
+  const ltv = kpis.totalPurchasePrice > 0
+    ? (kpis.outstandingLoanBalance / kpis.totalPurchasePrice) * 100
     : 0;
 
   return (
@@ -110,10 +113,10 @@ export default function DashboardPage() {
             <TodayGain gain={calculateDailyGain(forces)} />
 
             <div className="grid grid-cols-2 xl:grid-cols-3 gap-3">
-              <MetricCard label="Portfolio-Wert" value={eur(kpis.estimatedPortfolioValue)} />
-              <MetricCard label="Eigenkapital im Bestand" value={eur(kpis.netPropertyEquity)} accent="var(--violet)" />
+              <MetricCard label="Kaufpreise gesamt" value={eur(kpis.totalPurchasePrice)} />
+              <MetricCard label="Eigenkapital im Bestand" value={eur(equityAtCost)} accent="var(--violet)" />
               <MetricCard label="Restschuld" value={eur(kpis.outstandingLoanBalance)} />
-              <MetricCard label="Beleihungsauslauf" value={formatPercent(ltv, 1)} />
+              <MetricCard label="Restschuld zu Kaufpreis" value={formatPercent(ltv, 1)} />
               <MetricCard
                 label="Cashflow / Monat"
                 value={eur(kpis.monthlyCashFlowBeforeTax)}
@@ -128,6 +131,7 @@ export default function DashboardPage() {
               grossYieldPct={kpis.grossRentalYield}
               netYieldPct={kpis.netRentalYield}
               rentResultPerYear={kpis.directWealthCreationBeforeTax}
+              taxPerYear={forces.taxedCount > 0 ? forces.tax : null}
             />
 
             <WealthForces forces={forces} />
@@ -135,7 +139,7 @@ export default function DashboardPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
               <ChartCard
                 title="Vermögensaufbau pro Jahr"
-                subtitle="Tilgung, Cashflow und Wertwachstum aller Objekte"
+                subtitle="Tilgung und Cashflow aller Objekte"
                 expandLabel="Diagramm vergrößern"
                 modalContent={
                   <VermoegensaufbauChart data={wealthSeries.years} showWertwachstum={wealthSeries.hasWertwachstum} height="100%" />
@@ -152,13 +156,13 @@ export default function DashboardPage() {
                 <CashFlowChart data={cashFlowSeries} monthly={false} height={160} />
               </ChartCard>
               <ChartCard
-                title="Immobilienwert und Schulden"
-                subtitle="Wert, Restschuld und Nettovermögen über die Zeit"
+                title="Kaufpreise und Schulden"
+                subtitle="Kaufpreise, Restschuld und Eigenkapital über die Zeit"
                 expandLabel="Diagramm vergrößern"
                 className="md:col-span-2 xl:col-span-1"
-                modalContent={<WertSchuldenChart data={appreciationSeries} monthly={false} height="100%" />}
+                modalContent={<WertSchuldenChart data={appreciationSeries} monthly={false} valueLabel="Kaufpreise" height="100%" />}
               >
-                <WertSchuldenChart data={appreciationSeries} monthly={false} height={160} />
+                <WertSchuldenChart data={appreciationSeries} monthly={false} valueLabel="Kaufpreise" height={160} />
               </ChartCard>
             </div>
           </>

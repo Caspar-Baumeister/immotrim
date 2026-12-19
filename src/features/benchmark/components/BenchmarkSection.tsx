@@ -59,6 +59,8 @@ type Props = {
   netYieldPct: number;
   /** Cash flow plus principal of the next twelve months, € (today's rent and costs). */
   rentResultPerYear: number;
+  /** Income tax on the running rental result, €/yr (positive = saving). null without tax details. */
+  taxPerYear: number | null;
 };
 
 /**
@@ -66,10 +68,12 @@ type Props = {
  * their purchase price, and what the same payments would be in an S&P 500 ETF;
  * below it the return from rent alone, year by year against the index.
  */
-export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYieldPct, rentResultPerYear }: Props) {
+export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYieldPct, rentResultPerYear, taxPerYear }: Props) {
   if (b.months.length === 0) return null;
 
   const rentReturnNow = b.capital > 0 ? (rentResultPerYear / b.capital) * 100 : 0;
+  const rentReturnAfterTax =
+    taxPerYear != null && b.capital > 0 ? ((rentResultPerYear + taxPerYear) / b.capital) * 100 : null;
   const hasIndex = b.index != null;
   const sinceLabel = b.firstYm ? monthLabel(b.firstYm) : "";
 
@@ -142,6 +146,7 @@ export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYield
         <div className="grid grid-cols-2 gap-3">
           <Stat label="EK-Rendite aus Miete" value={formatPercent(rentReturnNow, 1)} color={COLOR_PROPERTY}>
             heute, pro Jahr
+            {rentReturnAfterTax != null && `, nach Steuern ${formatPercent(rentReturnAfterTax, 1)}`}
           </Stat>
           <Stat
             label="S&P 500"
@@ -164,7 +169,7 @@ export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYield
           EK-Rendite aus Miete: Kaltmiete minus Leerstand, nicht umlagefähige Kosten, Rücklage und Zinsen, geteilt durch
           dein eingesetztes Geld (Eigenkapital, Kaufnebenkosten, Tickets). Die Tilgung zählt mit, weil die Miete sie
           bezahlt. Mietänderungen und Mietausfälle aus gebuchten Tickets gelten ab ihrem Monat. Angebrochene Jahre sind
-          nicht hochgerechnet, der S&amp;P 500 läuft über dieselben Monate.
+          nicht hochgerechnet, der S&amp;P 500 läuft über dieselben Monate. Die Balken und der S&amp;P 500 sind vor Steuern.
         </p>
       </section>
     </div>

@@ -21,16 +21,18 @@ type Props = {
   monthlyData?: AppreciationMonth[];
   height?: number | `${number}%`;
   monthly?: boolean;
+  /** Name of the value line, e.g. "Kaufpreis" where no appreciation is shown. */
+  valueLabel?: string;
 };
 
-const CustomTooltipYearly = ({ active, payload, label }: any) => {
+const CustomTooltipYearly = ({ active, payload, label, valueLabel = "Wert" }: any) => {
   if (!active || !payload?.length) return null;
   const entry = payload[0]?.payload as AppreciationYear;
   return (
     <div className="bg-popover border border-border rounded-lg px-3 py-2 text-xs shadow-xl space-y-0.5">
       <p className="text-muted-foreground mb-1">{label}</p>
       <p className="text-blue-400">
-        Wert: {formatCurrency(entry.immobilienwert, "de-DE", true)}
+        {valueLabel}: {formatCurrency(entry.immobilienwert, "de-DE", true)}
       </p>
       <p className="text-red-400">
         Restschuld: {formatCurrency(entry.restschuld, "de-DE", true)}
@@ -42,7 +44,7 @@ const CustomTooltipYearly = ({ active, payload, label }: any) => {
   );
 };
 
-const CustomTooltipMonthly = ({ active, payload }: any) => {
+const CustomTooltipMonthly = ({ active, payload, valueLabel = "Wert" }: any) => {
   if (!active || !payload?.length) return null;
   const entry = payload[0]?.payload as AppreciationMonth;
   const monthName = MONTH_NAMES[(entry.month ?? 1) - 1];
@@ -50,7 +52,7 @@ const CustomTooltipMonthly = ({ active, payload }: any) => {
     <div className="bg-popover border border-border rounded-lg px-3 py-2 text-xs shadow-xl space-y-0.5">
       <p className="text-muted-foreground mb-1">{monthName} {entry.calendarYear}</p>
       <p className="text-blue-400">
-        Wert: {formatCurrency(entry.immobilienwert, "de-DE", true)}
+        {valueLabel}: {formatCurrency(entry.immobilienwert, "de-DE", true)}
       </p>
       <p className="text-red-400">
         Restschuld: {formatCurrency(entry.restschuld, "de-DE", true)}
@@ -62,11 +64,11 @@ const CustomTooltipMonthly = ({ active, payload }: any) => {
   );
 };
 
-const CustomLegend = () => (
+const CustomLegend = ({ valueLabel = "Immobilienwert" }: { valueLabel?: string }) => (
   <div className="flex items-center justify-center gap-4 mt-1">
     <div className="flex items-center gap-1.5">
       <div className="w-3.5 h-0.5 bg-blue-500 rounded" />
-      <span className="text-[10px] text-muted-foreground">Immobilienwert</span>
+      <span className="text-[10px] text-muted-foreground">{valueLabel}</span>
     </div>
     <div className="flex items-center gap-1.5">
       <div className="w-3.5 h-0.5 bg-red-500 rounded" />
@@ -79,7 +81,7 @@ const CustomLegend = () => (
   </div>
 );
 
-export function WertSchuldenChart({ data, monthlyData, height = 220, monthly = false }: Props) {
+export function WertSchuldenChart({ data, monthlyData, height = 220, monthly = false, valueLabel }: Props) {
   if (monthly && monthlyData && monthlyData.length > 0) {
     const yearStartTicks = monthlyData
       .filter((d) => d.month === 1)
@@ -112,7 +114,7 @@ export function WertSchuldenChart({ data, monthlyData, height = 220, monthly = f
             width={56}
           />
           <Tooltip
-            content={<CustomTooltipMonthly />}
+            content={<CustomTooltipMonthly valueLabel={valueLabel} />}
             cursor={{ stroke: "var(--chart-cursor)" }}
           />
           {/* Net worth band: filled region between Restschuld and Immobilienwert */}
@@ -156,7 +158,7 @@ export function WertSchuldenChart({ data, monthlyData, height = 220, monthly = f
             activeDot={{ r: 3, fill: "#ef4444" }}
             name="Restschuld"
           />
-          <Legend content={<CustomLegend />} />
+          <Legend content={<CustomLegend valueLabel={valueLabel} />} />
         </ComposedChart>
       </ResponsiveContainer>
     );
@@ -187,7 +189,7 @@ export function WertSchuldenChart({ data, monthlyData, height = 220, monthly = f
           width={56}
         />
         <Tooltip
-          content={<CustomTooltipYearly />}
+          content={<CustomTooltipYearly valueLabel={valueLabel} />}
           cursor={{ stroke: "var(--chart-cursor)" }}
         />
         {/* Net worth band: filled region between Restschuld and Immobilienwert */}
@@ -231,7 +233,7 @@ export function WertSchuldenChart({ data, monthlyData, height = 220, monthly = f
           activeDot={{ r: 3, fill: "#ef4444" }}
           name="Restschuld"
         />
-        <Legend content={<CustomLegend />} />
+        <Legend content={<CustomLegend valueLabel={valueLabel} />} />
       </ComposedChart>
     </ResponsiveContainer>
   );
