@@ -14,6 +14,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { Info } from "lucide-react";
+import { Tooltip as HoverTip, TooltipContent as HoverTipContent, TooltipTrigger as HoverTipTrigger } from "@/components/ui/tooltip";
 import { formatCurrency, formatPercent } from "@/lib/utils";
 import type { Benchmark, IndexSeries, LedgerMonth, YearReturn } from "../calculations";
 
@@ -57,33 +59,51 @@ type Props = {
   /** Today's yields from the portfolio KPIs, %. */
   grossYieldPct: number;
   netYieldPct: number;
-  /** Cash flow plus principal of the next twelve months, € (today's rent and costs). */
-  rentResultPerYear: number;
+  /** Cash flow plus principal of the next twelve months, € (today's rent and costs). Not used here any more. */
+  rentResultPerYear?: number;
   /** Income tax on the running rental result, €/yr (positive = saving). null without tax details. */
   taxPerYear: number | null;
 };
 
 /**
- * "Dein Geld im Vergleich": what was paid in, what the properties are worth at
- * their purchase price, and what the same payments would be in an S&P 500 ETF;
- * below it the return from rent alone, year by year against the index.
+ * "Dein Geld im Vergleich": two worlds with the same money out of pocket. The
+ * properties at purchase price minus debt plus the surpluses received, against
+ * an S&P 500 ETF bought with every euro paid in. Every number explains itself
+ * on hover.
  */
-export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYieldPct, rentResultPerYear, taxPerYear }: Props) {
+export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYieldPct, taxPerYear }: Props) {
   if (b.months.length === 0) return null;
 
-  const rentReturnNow = b.capital > 0 ? (rentResultPerYear / b.capital) * 100 : 0;
+  const rentReturnNow = b.trailingCapital > 0 ? (b.trailingGain / b.trailingMonths) * 12 / b.trailingCapital * 100 : 0;
   const rentReturnAfterTax =
-    taxPerYear != null && b.capital > 0 ? ((rentResultPerYear + taxPerYear) / b.capital) * 100 : null;
+    taxPerYear != null && b.trailingCapital > 0
+      ? (((b.trailingGain / b.trailingMonths) * 12 + taxPerYear) / b.trailingCapital) * 100
+      : null;
   const hasIndex = b.index != null;
   const sinceLabel = b.firstYm ? monthLabel(b.firstYm) : "";
+  const debtNow = b.equity;
+  const priceLabel = series ? `Kurs vom ${dateLabel(series.asOf)}${series.live ? "" : " (gespeicherter Stand)"}` : "";
 
-  const parts = [
-    { label: "Eigenkapital beim Kauf", value: b.equityPaid },
-    { label: "Kaufnebenkosten", value: b.closingCosts },
-    { label: "Tickets (Reparaturen, Zahlungen)", value: b.ticketPayments },
+  const paidIn = [
     {
-      label: b.runningNet <= 0 ? "Überschüsse aus der Miete" : "Laufende Zuzahlungen",
-      value: b.runningNet,
+      label: "Eigenkapital beim Kauf",
+      value: b.equityPaid,
+      hint: "Der Teil des Kaufpreises, den du nicht über den Kredit bezahlt hast. Zählt im Monat des Kreditbeginns.",
+    },
+    {
+      label: "Kaufnebenkosten",
+      value: b.closingCosts,
+      hint: "Grunderwerbsteuer, Notar, Grundbuch und Makler, so wie bei der Immobilie eingetragen. Dieses Geld steckt nicht im Kaufpreis und ist auf der Immobilienseite weg.",
+    },
+    {
+      label: "Tickets",
+      value: b.ticketPayments,
+      hint: "Gebuchte Reparaturen, Sanierungen und Einmalzahlungen wie die Abfindung oder Mietminderungen, im Monat der Zahlung.",
+    },
+    {
+      label: "Zuzahlungen",
+      value: b.topUps,
+      hint: "Monate, in denen die Miete Rate und nicht umlagefähige Kosten nicht gedeckt hat. Die Differenz hast du aus eigener Tasche gezahlt.",
     },
   ].filter((p) => Math.abs(p.value) >= 0.5);
 
@@ -93,21 +113,65 @@ export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYield
         <div>
           <h3 className="text-sm font-semibold text-[var(--ink)]">Dein Geld im Vergleich zum S&amp;P 500</h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Jeder Euro, den du in deine Immobilien gesteckt hast, im selben Monat in einen S&amp;P-500-ETF angelegt.
+            Dasselbe Geld aus deiner Tasche, einmal in deinen Immobilien und einmal im S&amp;P 500. Fahr über eine Zahl
+            für die Erklärung.
           </p>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Stat label="Unterm Strich investiert" value={eur(b.invested)} color={COLOR_INVESTED}>
+          <Stat
+            label="Aus deiner Tasche"
+            value={eur(b.invested)}
+            color={COLOR_INVESTED}
+            hint={
+              <>
+                Alles, was du seit {sinceLabel} selbst bezahlt hast:
+                <HintRows rows={paidIn.map((p) => [p.label, eur(p.value)])} total={["Summe", eur(b.invested)]} />
+                Genau diese Beträge gehen in beiden Welten rein.
+              </>
+            }
+          >
             seit {sinceLabel}
           </Stat>
-          <Stat label="Deine Immobilien heute" value={eur(b.equity)} color={COLOR_PROPERTY}>
-            <Delta value={b.equity - b.invested} /> Kaufpreis minus Restschuld
+          <Stat
+            label="Deine Immobilien heute"
+            value={eur(b.property)}
+            color={COLOR_PROPERTY}
+            hint={
+              <>
+                Was du heute aus den Immobilien hast:
+                <HintRows
+                  rows={[
+                    ["Kaufpreis minus Restschuld", eur(debtNow)],
+                    ["Überschüsse aus der Miete", eur(b.received)],
+                  ]}
+                  total={["Summe", eur(b.property)]}
+                />
+                Ohne Wertsteigerung: Die Wohnungen zählen mit dem Kaufpreis. Die Tilgung steckt in der gesunkenen
+                Restschuld.
+              </>
+            }
+          >
+            <Delta value={b.property - b.invested} /> gegenüber deinem Geld
           </Stat>
-          <Stat label="Im S&P 500 wären es" value={hasIndex ? eur(b.index!) : "kein Kurs"} color={COLOR_INDEX}>
+          <Stat
+            label="Im S&P 500 wären es"
+            value={hasIndex ? eur(b.index!) : "kein Kurs"}
+            color={COLOR_INDEX}
+            hint={
+              hasIndex ? (
+                <>
+                  Jeder Euro aus deiner Tasche geht im selben Monat in einen thesaurierenden S&amp;P-500-ETF in Euro,
+                  mit Kursgewinnen und Dividenden. Es wird nichts entnommen, weil der ETF keine Miete auszahlt. {priceLabel}.
+                </>
+              ) : (
+                "Für Käufe vor Juni 2010 gibt es keinen Vergleichskurs."
+              )
+            }
+          >
             {hasIndex ? (
               <>
-                <Delta value={b.index! - b.invested} /> gleiche Ein- und Auszahlungen
+                <Delta value={b.index! - b.invested} /> gegenüber deinem Geld
               </>
             ) : (
               "Für Käufe vor Juni 2010 gibt es keinen Vergleichskurs."
@@ -118,20 +182,32 @@ export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYield
         <MoneyChart months={b.months} showIndex={hasIndex} />
 
         <div className="grid grid-cols-1 gap-x-8 gap-y-1.5 sm:grid-cols-2">
-          {parts.map((p) => (
-            <div key={p.label} className="flex justify-between gap-3 text-xs">
-              <span className="text-muted-foreground truncate">{p.label}</span>
-              <span className="tabular-nums text-[var(--ink)]">{p.value < 0 ? signedEur(p.value) : eur(p.value)}</span>
-            </div>
+          {paidIn.map((p) => (
+            <Explain key={p.label} hint={p.hint}>
+              <div className="flex justify-between gap-3 text-xs">
+                <span className="text-muted-foreground truncate underline decoration-dotted decoration-muted-foreground/40 underline-offset-2">
+                  {p.label}
+                </span>
+                <span className="tabular-nums text-[var(--ink)]">{eur(p.value)}</span>
+              </div>
+            </Explain>
           ))}
+          <Explain hint="Monate, in denen nach Rate und nicht umlagefähigen Kosten Geld übrig blieb, plus einmalige Einnahmen. Dieses Geld ist bei dir angekommen und zählt als Ertrag der Immobilien.">
+            <div className="flex justify-between gap-3 text-xs">
+              <span className="text-muted-foreground truncate underline decoration-dotted decoration-muted-foreground/40 underline-offset-2">
+                Überschüsse erhalten
+              </span>
+              <span className="tabular-nums text-emerald-400">{signedEur(b.received)}</span>
+            </div>
+          </Explain>
         </div>
 
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Immobilien stehen hier mit dem Kaufpreis, ohne geschätzte Wertsteigerung. Kaufnebenkosten und Reparaturen
-          stecken nicht im Kaufpreis, deshalb liegt ihre Linie am Anfang unter deinen Einzahlungen. Der S&amp;P 500 ist als
-          thesaurierender ETF in Euro gerechnet, mit Kursgewinnen und Dividenden. Überschüsse aus der Miete sind im
-          Vergleich genauso entnommen. Alles vor Steuern.
-          {series ? ` Kurs vom ${dateLabel(series.asOf)}${series.live ? "" : " (gespeicherter Stand)"}.` : ""}
+          Immobilien zählen mit dem Kaufpreis, ohne geschätzte Wertsteigerung. Miete so, wie sie gebucht ist: ohne
+          pauschalen Leerstand, Ausfälle und Minderungen nur aus Tickets. Monate, in denen du selbst drin gewohnt hast,
+          zählen mit der eingetragenen Miete, weil du dir diese Miete gespart hast. Die Rücklage zählt nicht als Kosten, weil sie bei
+          der Eigentümergemeinschaft liegt und echte Reparaturen als Tickets drin sind. Alles vor Steuern.
+          {priceLabel ? ` ${priceLabel}.` : ""}
         </p>
       </section>
 
@@ -139,26 +215,48 @@ export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYield
         <div>
           <h3 className="text-sm font-semibold text-[var(--ink)]">Rendite nur aus der Miete</h3>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Ohne Wertsteigerung und ohne künftige Mieterhöhungen, Jahr für Jahr gegen den S&amp;P 500.
+            Ohne Wertsteigerung, Jahr für Jahr gegen den S&amp;P 500.
           </p>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Stat label="EK-Rendite aus Miete" value={formatPercent(rentReturnNow, 1)} color={COLOR_PROPERTY}>
-            heute, pro Jahr
+          <Stat
+            label="EK-Rendite aus Miete"
+            value={formatPercent(rentReturnNow, 1)}
+            color={COLOR_PROPERTY}
+            hint={
+              <>
+                Mietergebnis der letzten {b.trailingMonths} Monate aufs Jahr gerechnet: Kaltmiete minus nicht umlagefähige
+                Kosten und Zinsen ({eur((b.trailingGain / Math.max(1, b.trailingMonths)) * 12)} pro Jahr), geteilt durch dein
+                eingesetztes Geld aus Eigenkapital, Kaufnebenkosten und Tickets ({eur(b.trailingCapital)}). Die Tilgung
+                zählt als Ertrag, weil die Miete sie bezahlt.
+                {rentReturnAfterTax != null && " Nach Steuern: dasselbe plus die Steuerwirkung aus der Übersicht."}
+              </>
+            }
+          >
+            letzte 12 Monate
             {rentReturnAfterTax != null && `, nach Steuern ${formatPercent(rentReturnAfterTax, 1)}`}
           </Stat>
           <Stat
             label="S&P 500"
             value={b.indexReturnPct != null ? signedPct(b.indexReturnPct) : "kein Kurs"}
             color={COLOR_INDEX}
+            hint={`Kursentwicklung des S&P 500 in Euro mit Dividenden seit ${sinceLabel}${b.indexAnnualised ? ", auf ein Jahr umgerechnet" : ""}. ${priceLabel}.`}
           >
             {b.indexAnnualised ? `pro Jahr seit ${sinceLabel}` : `seit ${sinceLabel}`}
           </Stat>
-          <Stat label="Brutto-Mietrendite" value={formatPercent(grossYieldPct, 1)}>
+          <Stat
+            label="Brutto-Mietrendite"
+            value={formatPercent(grossYieldPct, 1)}
+            hint="Jahreskaltmiete heute geteilt durch die Summe der Kaufpreise. Ohne Kosten und ohne Kredit."
+          >
             Kaltmiete zu Kaufpreis
           </Stat>
-          <Stat label="Netto-Mietrendite" value={formatPercent(netYieldPct, 1)}>
+          <Stat
+            label="Netto-Mietrendite"
+            value={formatPercent(netYieldPct, 1)}
+            hint="Jahreskaltmiete minus Leerstand und nicht umlagefähige Kosten, geteilt durch Kaufpreis plus Kaufnebenkosten. Ohne Kredit."
+          >
             nach Kosten, mit Nebenkosten
           </Stat>
         </div>
@@ -166,13 +264,43 @@ export function BenchmarkSection({ benchmark: b, series, grossYieldPct, netYield
         <YearChart years={b.years} />
 
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          EK-Rendite aus Miete: Kaltmiete minus Leerstand, nicht umlagefähige Kosten, Rücklage und Zinsen, geteilt durch
-          dein eingesetztes Geld (Eigenkapital, Kaufnebenkosten, Tickets). Die Tilgung zählt mit, weil die Miete sie
-          bezahlt. Mietänderungen und Mietausfälle aus gebuchten Tickets gelten ab ihrem Monat. Angebrochene Jahre sind
-          nicht hochgerechnet, der S&amp;P 500 läuft über dieselben Monate. Die Balken und der S&amp;P 500 sind vor Steuern.
+          Balken: Mietergebnis des Jahres (Kaltmiete minus nicht umlagefähige Kosten und Zinsen) geteilt durch dein
+          eingesetztes Geld im Schnitt. Mietänderungen und Ausfälle aus Tickets gelten ab ihrem Monat. Angebrochene Jahre
+          sind nicht hochgerechnet, der S&amp;P 500 läuft über dieselben Monate. Vor Steuern.
         </p>
       </section>
     </div>
+  );
+}
+
+/** Hover explanation for any element. */
+function Explain({ hint, children }: { hint: React.ReactNode; children: React.ReactElement }) {
+  return (
+    <HoverTip>
+      <HoverTipTrigger render={children} />
+      <HoverTipContent side="top" className="max-w-[300px] block text-left leading-snug">
+        {hint}
+      </HoverTipContent>
+    </HoverTip>
+  );
+}
+
+function HintRows({ rows, total }: { rows: [string, string][]; total?: [string, string] }) {
+  return (
+    <span className="my-1.5 block space-y-0.5">
+      {rows.map(([l, v]) => (
+        <span key={l} className="flex justify-between gap-4">
+          <span>{l}</span>
+          <span className="tabular-nums">{v}</span>
+        </span>
+      ))}
+      {total && (
+        <span className="flex justify-between gap-4 border-t border-background/30 pt-0.5 font-medium">
+          <span>{total[0]}</span>
+          <span className="tabular-nums">{total[1]}</span>
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -180,23 +308,27 @@ function Stat({
   label,
   value,
   color,
+  hint,
   children,
 }: {
   label: string;
   value: string;
   color?: string;
+  hint?: React.ReactNode;
   children?: React.ReactNode;
 }) {
-  return (
-    <div className="rounded-lg border border-border bg-white/[0.02] p-3.5 min-w-0">
+  const card = (
+    <div className={`rounded-lg border border-border bg-white/[0.02] p-3.5 min-w-0${hint ? " cursor-help hover:border-white/20 transition-colors" : ""}`}>
       <div className="flex items-start gap-1.5">
         {color && <span aria-hidden="true" className="mt-1 h-2 w-2 rounded-full shrink-0" style={{ background: color }} />}
         <span className="text-xs font-medium leading-snug text-muted-foreground">{label}</span>
+        {hint && <Info aria-hidden="true" className="ml-auto mt-0.5 h-3 w-3 shrink-0 text-muted-foreground/50" />}
       </div>
       <p className="mt-1 text-xl font-semibold tabular-nums tracking-[-0.01em] text-[var(--ink)] truncate">{value}</p>
       {children && <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{children}</p>}
     </div>
   );
+  return hint ? <Explain hint={hint}>{card}</Explain> : card;
 }
 
 function Delta({ value }: { value: number }) {
@@ -215,8 +347,11 @@ function MoneyTooltip({ active, payload, showIndex }: TooltipProps<LedgerMonth> 
   return (
     <div className="bg-popover border border-border rounded-lg px-3 py-2 text-xs shadow-xl space-y-0.5">
       <p className="text-muted-foreground mb-1">{monthLabel(row.ym)}</p>
-      <p style={{ color: COLOR_INVESTED }}>Investiert: {eur(row.invested)}</p>
-      <p style={{ color: COLOR_PROPERTY }}>Immobilien: {eur(row.equity)}</p>
+      <p style={{ color: COLOR_INVESTED }}>Aus deiner Tasche: {eur(row.invested)}</p>
+      <p style={{ color: COLOR_PROPERTY }}>Immobilien: {eur(row.property)}</p>
+      <p className="text-muted-foreground pl-2">
+        Kaufpreis minus Restschuld {eur(row.equity)}, Überschüsse {eur(row.received)}
+      </p>
       {showIndex && row.index != null && <p style={{ color: COLOR_INDEX }}>S&amp;P 500: {eur(row.index)}</p>}
     </div>
   );
@@ -265,7 +400,7 @@ function MoneyChart({ months, showIndex }: { months: LedgerMonth[]; showIndex: b
           />
           <Line
             type="linear"
-            dataKey="equity"
+            dataKey="property"
             stroke={COLOR_PROPERTY}
             strokeWidth={2}
             dot={false}
@@ -287,8 +422,8 @@ function MoneyChart({ months, showIndex }: { months: LedgerMonth[]; showIndex: b
         </ComposedChart>
       </ResponsiveContainer>
       <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-        <LegendItem color={COLOR_INVESTED} dashed label="Investiert" />
-        <LegendItem color={COLOR_PROPERTY} label="Immobilien (Kaufpreis minus Restschuld)" />
+        <LegendItem color={COLOR_INVESTED} dashed label="Aus deiner Tasche" />
+        <LegendItem color={COLOR_PROPERTY} label="Immobilien (Kaufpreis minus Restschuld plus Überschüsse)" />
         {showIndex && <LegendItem color={COLOR_INDEX} label="S&P 500" />}
       </div>
     </div>

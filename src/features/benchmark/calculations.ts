@@ -5,13 +5,18 @@ import { calculateMortgage } from "@/features/mortgage/calculations";
 // "Dein Geld im Vergleich": what the owner has put into the properties so far,
 // month by month, and what the same payments would be worth in an S&P 500 ETF.
 //
-// Rules, said in the UI too:
-//   • The past only, up to the current month. No rent growth, no appreciation:
-//     a property is worth its purchase price (plus booked modernisations).
-//   • Money in: equity and closing costs at the purchase, ticket payments, and
-//     months in which rent does not cover costs and rate. Money out: months
-//     with a surplus and one-off income. The comparison moves the same amounts
-//     in and out of the index in the same month.
+// Two worlds with the same money out of pocket (rules said in the UI too):
+//   • Property: equity and closing costs at the purchase, ticket payments and
+//     months in which rent does not cover costs and rate go in. Surpluses and
+//     one-off income come back to the owner and count as the property's gain.
+//     Today's result: purchase price (plus modernisations) minus the loan,
+//     plus all surpluses received.
+//   • Index: every euro paid in goes into an S&P 500 ETF in the same month.
+//     Nothing is taken out.
+//   • The past only, up to the current month. No appreciation, no rent growth.
+//     Rent counts as booked: no flat vacancy, only lost rent from tickets. The
+//     maintenance reserve is not a cost here (it stays with the owners'
+//     association; real repairs are tickets).
 //   • Before tax.
 
 export type BenchmarkProperty = {
@@ -35,12 +40,16 @@ export type IndexSeries = {
 
 export type LedgerMonth = {
   ym: string;
-  /** Net money put in this month (negative = taken out), €. */
+  /** Money paid in this month, €. */
   flow: number;
-  /** Net money put in so far, €. */
+  /** Money paid in so far, €. */
   invested: number;
   /** Purchase prices (plus modernisations) minus the loans, €. */
   equity: number;
+  /** Surpluses and one-off income received so far, €. */
+  received: number;
+  /** equity + received: the property side, €. */
+  property: number;
   /** The same flows in the index, €. null where no price is known. */
   index: number | null;
 };
@@ -68,17 +77,26 @@ export type Benchmark = {
   equityPaid: number;
   closingCosts: number;
   ticketPayments: number;
-  /** Running months netted: positive = paid in on top, negative = surplus taken out. */
-  runningNet: number;
+  /** Months in which rent did not cover costs and rate, summed, €. */
+  topUps: number;
+  /** Surpluses and one-off income received, €. */
+  received: number;
   invested: number;
   /** Equity + closing costs + ticket payments: the base of the rent return, €. */
   capital: number;
   equity: number;
+  /** equity + received, €. */
+  property: number;
   index: number | null;
   /** Index return since the first payment, % per year (plain % under 12 months). */
   indexReturnPct: number | null;
   indexAnnualised: boolean;
   firstYm: string | null;
+  /** Rent result of the last (up to) twelve months, €. */
+  trailingGain: number;
+  /** Average capital at work in those months, €. */
+  trailingCapital: number;
+  trailingMonths: number;
 };
 
 const toIndex = (ym: string): number | null => {
@@ -90,8 +108,12 @@ const toIndex = (ym: string): number | null => {
 const toYm = (i: number): string => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
 
 type PropertyMonth = {
-  /** Money put in for this property in the month, before netting, €. */
+  /** Money paid in for this property in the month, €. */
   flow: number;
+  /** Surplus or one-off income received in the month, €. */
+  received: number;
+  /** Shortfall paid on top in the month, €. */
+  topUp: number;
   /** Rent minus costs and rate (can be negative), €. */
   running: number;
   /** Rent minus costs and the month's interest, €: the rent result. */
@@ -135,13 +157,13 @@ function propertyMonths(p: BenchmarkProperty, nowIdx: number): Map<number, Prope
   let balance = mortgage.loanAmount;
   let rent = inputs.kaltmiete;
   let nicht = inputs.nichtUmlagefaehig;
-  let ruecklagen = inputs.ruecklagen;
   let vacantMonths = 0;
   let cost = inputs.kaufpreis;
   let capital = 0;
 
   for (let i = start; i <= nowIdx; i++) {
     let ticketOut = 0;
+    let ticketIn = 0;
     let equityPaid = 0;
     let closingCosts = 0;
     if (i === start) {
@@ -162,7 +184,8 @@ function propertyMonths(p: BenchmarkProperty, nowIdx: number): Map<number, Prope
           if (it.newRent != null && it.newRent > 0) rent = it.newRent;
           break;
         case "einmalzahlung":
-          ticketOut += it.direction === "einnahme" ? -it.amount : it.amount;
+          if (it.direction === "einnahme") ticketIn += it.amount;
+          else ticketOut += it.amount;
           break;
         case "sondertilgung": {
           const paid = Math.min(it.amount, balance);
@@ -175,7 +198,6 @@ function propertyMonths(p: BenchmarkProperty, nowIdx: number): Map<number, Prope
           break;
         case "kosten":
           if (it.newNichtUmlagefaehig != null) nicht = it.newNichtUmlagefaehig;
-          if (it.newRuecklagen != null) ruecklagen = it.newRuecklagen;
           break;
       }
     }
@@ -192,18 +214,21 @@ function propertyMonths(p: BenchmarkProperty, nowIdx: number): Map<number, Prope
     // the rent result carries a month's interest from the first month on.
     const accruedInterest = balance * r;
 
-    let netRent = rent * (1 - inputs.leerstand / 100);
+    let netRent = rent;
     if (vacantMonths > 0) {
       netRent = 0;
       vacantMonths -= 1;
     }
-    const operating = netRent - nicht - ruecklagen;
+    const operating = netRent - nicht;
     const running = operating - rate;
-    const gain = operating - accruedInterest;
+    const gain = operating - accruedInterest + ticketIn;
+    const topUp = Math.max(0, -running);
     capital += equityPaid + closingCosts + ticketOut;
 
     out.set(i, {
-      flow: equityPaid + closingCosts + ticketOut - running,
+      flow: equityPaid + closingCosts + ticketOut + topUp,
+      received: Math.max(0, running) + ticketIn,
+      topUp,
       running,
       gain,
       equity: cost - balance,
@@ -232,14 +257,19 @@ export function calculateBenchmark(
     equityPaid: 0,
     closingCosts: 0,
     ticketPayments: 0,
-    runningNet: 0,
+    topUps: 0,
+    received: 0,
     invested: 0,
     capital: 0,
     equity: 0,
+    property: 0,
     index: null,
     indexReturnPct: null,
     indexAnnualised: false,
     firstYm: null,
+    trailingGain: 0,
+    trailingCapital: 0,
+    trailingMonths: 0,
   };
   if (perProperty.length === 0) return empty;
 
@@ -267,7 +297,10 @@ export function calculateBenchmark(
   const months: LedgerMonth[] = [];
   const totals = { ...empty };
   let invested = 0;
+  let received = 0;
   let units = 0;
+  const monthGains: number[] = [];
+  const monthCapitals: number[] = [];
   const yearAcc = new Map<number, { gain: number; capitalSum: number; n: number; from: number; to: number }>();
 
   for (let i = first; i <= nowIdx; i++) {
@@ -285,12 +318,21 @@ export function calculateBenchmark(
       totals.equityPaid += row.equityPaid;
       totals.closingCosts += row.closingCosts;
       totals.ticketPayments += row.ticketPayments;
-      totals.runningNet -= row.running;
+      totals.topUps += row.topUp;
+      received += row.received;
     }
     invested += flow;
     const price = indexUsable ? priceAt(i) : null;
     if (price != null) units += flow / price;
-    months.push({ ym: toYm(i), flow, invested, equity, index: price != null ? units * price : null });
+    months.push({
+      ym: toYm(i),
+      flow,
+      invested,
+      equity,
+      received,
+      property: equity + received,
+      index: price != null ? units * price : null,
+    });
 
     const year = Math.floor(i / 12);
     const acc = yearAcc.get(year) ?? { gain: 0, capitalSum: 0, n: 0, from: (i % 12) + 1, to: (i % 12) + 1 };
@@ -300,7 +342,14 @@ export function calculateBenchmark(
     acc.to = (i % 12) + 1;
     yearAcc.set(year, acc);
     totals.capital = capital;
+    monthGains.push(gain);
+    monthCapitals.push(capital);
   }
+  const lastGains = monthGains.slice(-12);
+  const lastCapitals = monthCapitals.slice(-12);
+  const trailingMonths = lastGains.length;
+  const trailingGain = lastGains.reduce((a, v) => a + v, 0);
+  const trailingCapital = trailingMonths > 0 ? lastCapitals.reduce((a, v) => a + v, 0) / trailingMonths : 0;
 
   const years: YearReturn[] = [...yearAcc.entries()].map(([year, a]) => {
     const capital = a.n > 0 ? a.capitalSum / a.n : 0;
@@ -340,13 +389,18 @@ export function calculateBenchmark(
     equityPaid: totals.equityPaid,
     closingCosts: totals.closingCosts,
     ticketPayments: totals.ticketPayments,
-    runningNet: totals.runningNet,
+    topUps: totals.topUps,
+    received: last.received,
     invested: last.invested,
     capital: totals.capital,
     equity: last.equity,
+    property: last.property,
     index: last.index,
     indexReturnPct,
     indexAnnualised,
     firstYm: toYm(first),
+    trailingGain,
+    trailingCapital,
+    trailingMonths,
   };
 }
