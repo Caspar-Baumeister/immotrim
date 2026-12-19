@@ -28,6 +28,7 @@ const nextConfig: NextConfig = {
   // [bankId] segment.
   outputFileTracingIncludes: {
     "/api/bank-overview": ["./node_modules/@sparticuz/chromium/bin/**"],
+    "/api/mobile/bank-overview": ["./node_modules/@sparticuz/chromium/bin/**"],
   },
   // The app was previously served under a /[locale] prefix (/de, /en). It is now
   // German-only with flat URLs, so redirect any legacy locale-prefixed URL

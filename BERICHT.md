@@ -125,3 +125,9 @@ Nicht getestet: Stripe-Checkout (Klick vom Sicherheitsfilter blockiert, Code unv
 - App-Schnittstelle: `/api/mobile/tickets` (GET, POST) und `/api/mobile/tickets/{id}` (PATCH, DELETE). Daten unter `users/{uid}/tickets/{id}`. Beim Löschen einer Immobilie verschwinden ihre Positionen aus allen Tickets.
 - Geprüft: Rechenfälle mit festen Zahlen (zum Beispiel 6.000 € Handwerker sofort bei 42 %: 2.520 € Steuerersparnis; verteilt auf 3 Jahre: 840 € pro Jahr; 20.000 € Sondertilgung: Restschuld nach 10 Jahren 27.022 € niedriger), lokal im Browser gegen die Emulatoren Ticket angelegt, gebucht, im Dashboard und auf der Immobilienseite gesehen, Handybreite ohne waagerechtes Scrollen. `tsc` und `eslint` sauber.
 - Grenzen: Die Grafiken der Immobilienseite rechnen ab Kauf und nehmen die heutigen Werte (also eine gebuchte Mietänderung) für alle Jahre. Eine Sondertilgung ändert die Restschuld in den Zahlen „heute“ noch nicht, nur in der Projektion.
+
+## Update: Tickets live, echte Daten (19.12.2026)
+
+- Branch `tickets` auf main, live auf www.immotrim.com. Live geprüft: `/api/mobile/tickets` liefert Caspars sechs gebuchte Tickets.
+- Caspars Konto mit seinen Belegen abgeglichen: Hausgeld aus den Wirtschaftsplänen (Fürbringer 48/57, Münchener 108/150, Stockholmer 37/19), Stockholmer Kredit 158.900 € zu 3,52 %, Fürbringer Zins 3,96 %. Sicherung der alten Werte in `.backup/` (nicht im Repo).
+- Fix: `/api/mobile/bank-overview` gab 502, weil Chromium für diese Route nicht mit ausgeliefert wurde. Route in `outputFileTracingIncludes` ergänzt.
