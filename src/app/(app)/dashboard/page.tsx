@@ -11,6 +11,9 @@ import { WertSchuldenChart } from "@/features/appreciation/components/WertSchuld
 import { VermoegensaufbauChart } from "@/features/wealth/components/VermoegensaufbauChart";
 import { TodayGain } from "@/features/portfolio/components/TodayGain";
 import { WealthForces } from "@/features/portfolio/components/WealthForces";
+import { BenchmarkSection } from "@/features/benchmark/components/BenchmarkSection";
+import { calculateBenchmark, type IndexSeries } from "@/features/benchmark/calculations";
+import { sp500SeriesAction } from "@/lib/benchmark-actions";
 import { getAllProperties } from "@/lib/property-service";
 import { bookedItemsAction } from "@/lib/ticket-actions";
 import { effectiveInputs } from "@/features/tickets/engine";
@@ -30,13 +33,19 @@ const eur = (v: number) => formatCurrency(v, "de-DE");
 export default function DashboardPage() {
   const [properties, setProperties] = useState<Property[]>([]);
   const [booked, setBooked] = useState<TicketItem[]>([]);
+  const [series, setSeries] = useState<IndexSeries | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([getAllProperties(), bookedItemsAction().catch(() => [] as TicketItem[])])
-      .then(([props, items]) => {
+    Promise.all([
+      getAllProperties(),
+      bookedItemsAction().catch(() => [] as TicketItem[]),
+      sp500SeriesAction().catch(() => null),
+    ])
+      .then(([props, items, prices]) => {
         setProperties(props);
         setBooked(items);
+        setSeries(prices);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -56,6 +65,7 @@ export default function DashboardPage() {
   const cashFlowSeries = calculatePortfolioCashFlowSeries(portfolio);
   const appreciationSeries = calculatePortfolioAppreciationSeries(portfolio);
   const wealthSeries = calculatePortfolioWealthSeries(portfolio);
+  const benchmark = calculateBenchmark(portfolio, series);
   const ltv = kpis.estimatedPortfolioValue > 0
     ? (kpis.outstandingLoanBalance / kpis.estimatedPortfolioValue) * 100
     : 0;
@@ -99,7 +109,7 @@ export default function DashboardPage() {
 
             <TodayGain gain={calculateDailyGain(forces)} />
 
-            <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 xl:grid-cols-3 gap-3">
               <MetricCard label="Portfolio-Wert" value={eur(kpis.estimatedPortfolioValue)} />
               <MetricCard label="Eigenkapital im Bestand" value={eur(kpis.netPropertyEquity)} accent="var(--violet)" />
               <MetricCard label="Restschuld" value={eur(kpis.outstandingLoanBalance)} />
@@ -109,10 +119,16 @@ export default function DashboardPage() {
                 value={eur(kpis.monthlyCashFlowBeforeTax)}
                 accent={kpis.monthlyCashFlowBeforeTax >= 0 ? "#34d399" : "#f87171"}
               />
-              <MetricCard label="Brutto-Mietrendite" value={formatPercent(kpis.grossRentalYield, 1)} />
-              <MetricCard label="Eigenkapitalrendite" value={formatPercent(kpis.returnOnEquityBeforeTax, 1)} />
               <MetricCard label="Ø Zinssatz" value={formatPercent(kpis.weightedInterestRate, 2)} />
             </div>
+
+            <BenchmarkSection
+              benchmark={benchmark}
+              series={series}
+              grossYieldPct={kpis.grossRentalYield}
+              netYieldPct={kpis.netRentalYield}
+              rentResultPerYear={kpis.directWealthCreationBeforeTax}
+            />
 
             <WealthForces forces={forces} />
 
