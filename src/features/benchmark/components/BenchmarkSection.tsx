@@ -190,14 +190,11 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
                 <HintRows
                   rows={[
                     ["Kaufpreis minus Restschuld", eur(debtNow)],
-                    [taxOn ? "Überschüsse nach Steuern" : "Überschüsse aus der Miete", eur(b.received)],
+                    ["Überschüsse, im S&P 500 angelegt", eur(b.surplusValue)],
                   ]}
                   total={["Summe", eur(b.property)]}
                 />
-                Ohne Wertsteigerung: Die Wohnungen zählen mit dem Kaufpreis. Die Tilgung steckt in der gesunkenen
-                Restschuld.
-                {taxOn &&
-                  ` In den Überschüssen steckt die Steuer: ${signedEur(b.tax)} (${b.tax >= 0 ? "Ersparnis" : "zu zahlen"}), bei ${eur(b.afa)} AfA.`}
+                Die Wohnungen zählen mit dem Kaufpreis.
               </>
             }
           >
@@ -210,9 +207,7 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
             hint={
               hasIndex ? (
                 <>
-                  Jeder Euro aus deiner Tasche geht im selben Monat in einen thesaurierenden S&amp;P-500-ETF in Euro,
-                  mit Kursgewinnen und Dividenden. Es wird nichts entnommen, weil der ETF keine Miete auszahlt. Keine
-                  Steuer, weil nichts verkauft ist (die kleine jährliche Vorabpauschale ist nicht gerechnet). {priceLabel}.
+                  Jeder Euro aus deiner Tasche geht im selben Monat in einen S&amp;P-500-ETF, mit Dividenden. {priceLabel}.
                 </>
               ) : (
                 "Für Käufe vor Juni 2010 gibt es keinen Vergleichskurs."
@@ -231,13 +226,7 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
 
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Explain
-              hint={`Ausblick: Die Rechnung läuft einfach weiter. Mieten bleiben wie heute (gebuchte Änderungen gelten), keine Mieterhöhungen und keine Wertsteigerung. Der Kredit wird weiter planmäßig getilgt, die Überschüsse fließen dir zu. Du steckst nichts mehr nach. Der S&P 500 wächst mit seinem langjährigen Schnitt von rund ${outlookPct} % pro Jahr mit Dividenden. Der Kurs schwankt in Wirklichkeit stark.`}
-            >
-              <span className="text-xs text-muted-foreground cursor-help underline decoration-dotted decoration-muted-foreground/40 underline-offset-2">
-                Ausblick
-              </span>
-            </Explain>
+            <span className="text-xs text-muted-foreground">Ausblick</span>
             <div className="flex rounded-full border border-border p-0.5 text-[11px]">
               {[0, 5, 10, 20].map((y) => (
                 <button
@@ -253,6 +242,34 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
             </div>
           </div>
           <MoneyChart months={chartMonths} showIndex={hasIndex} />
+          {outlookEnd && (
+            <div className="flex flex-wrap gap-1.5">
+              <Chip hint="Die Mieten von heute laufen weiter. Gebuchte Änderungen gelten, sonst keine Mieterhöhungen.">
+                Miete wie heute
+              </Chip>
+              {b.outlookVacancy >= 0.5 && (
+                <Chip hint="Pauschaler Leerstand, wie bei jeder Wohnung eingetragen. Bis heute zählen nur echte Ausfälle aus Tickets.">
+                  Leerstand −{eur(b.outlookVacancy)}/Monat
+                </Chip>
+              )}
+              {b.outlookReserve >= 0.5 && (
+                <Chip hint="Ab heute wird die Rücklage abgezogen. Sie steht für spätere Reparaturen, für die es noch keine Tickets gibt.">
+                  Rücklage −{eur(b.outlookReserve)}/Monat
+                </Chip>
+              )}
+              <Chip hint="Die Wohnungen bleiben beim Kaufpreis. Der Kredit wird weiter planmäßig getilgt.">
+                Keine Wertsteigerung
+              </Chip>
+              <Chip hint="Du steckst kein neues Geld rein. Nur wenn alle Wohnungen zusammen im Minus sind, zahlst du drauf, und das geht auch in den S&P 500.">
+                Kein neues Geld
+              </Chip>
+              {hasIndex && (
+                <Chip hint="Langjähriger Schnitt des S&P 500 mit Dividenden. Der echte Kurs schwankt stark.">
+                  S&amp;P 500 mit {outlookPct} % pro Jahr
+                </Chip>
+              )}
+            </div>
+          )}
           {outlookEnd && (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <OutlookValue
@@ -275,12 +292,11 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
                     <HintRows
                       rows={[
                         ["Kaufpreis minus Restschuld", eur(outlookEnd.equity)],
-                        [taxOn ? "Überschüsse nach Steuern" : "Überschüsse aus der Miete", eur(outlookEnd.received)],
+                        ["Überschüsse, im S&P 500 angelegt", eur(outlookEnd.surplusValue)],
                       ]}
                       total={["Summe", eur(outlookEnd.property)]}
                     />
-                    Mit den Mieten von heute, ohne Mieterhöhung und ohne Wertsteigerung. Die Restschuld sinkt weiter, die
-                    Überschüsse sammeln sich ohne Zinsen an.
+                    Bis dahin kommen {eur(outlookEnd.received - b.received)} Überschüsse dazu.
                   </>
                 }
               />
@@ -290,7 +306,7 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
                   value={eur(outlookEnd.index)}
                   color={COLOR_INDEX}
                   delta={outlookEnd.index - outlookEnd.invested}
-                  hint={`Das Depot von heute (${eur(b.index!)}) wächst mit rund ${outlookPct} % pro Jahr weiter, dem langjährigen Schnitt mit Dividenden. Keine Steuer, weil nichts verkauft ist.`}
+                  hint={`Das Depot von heute (${eur(b.index!)}) wächst mit rund ${outlookPct} % pro Jahr weiter.`}
                 />
               )}
             </div>
@@ -310,7 +326,7 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
           ))}
           {taxOn && (
             <Explain
-              hint={`Steuerwirkung seit ${sinceLabel}: Miete minus ${eur(b.afa)} AfA, Zinsen, nicht umlagefähige Kosten und absetzbare Tickets, mal deinem Steuersatz. Plus heißt Ersparnis, minus heißt Steuer. Gerechnet im Monat, in dem sie entsteht, in Wirklichkeit kommt sie mit dem Steuerbescheid. Sie steckt schon in den Überschüssen.`}
+              hint={`Plus heißt Ersparnis, minus heißt Steuer. Darin ${eur(b.afa)} AfA seit ${sinceLabel}. Die Steuer steckt schon in den Überschüssen.`}
             >
               <div className="flex justify-between gap-3 text-xs">
                 <span className="text-muted-foreground truncate underline decoration-dotted decoration-muted-foreground/40 underline-offset-2">
@@ -320,7 +336,9 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
               </div>
             </Explain>
           )}
-          <Explain hint="Monate, in denen über alle Wohnungen nach Raten und nicht umlagefähigen Kosten Geld übrig blieb, plus einmalige Einnahmen. Dieses Geld ist bei dir angekommen und zählt als Ertrag der Immobilien.">
+          <Explain
+            hint={`Was nach Raten und Kosten übrig blieb, über alle Wohnungen zusammen. Jeder Überschuss ging sofort in den S&P 500 und ist heute ${eur(b.surplusValue)} wert.`}
+          >
             <div className="flex justify-between gap-3 text-xs">
               <span className="text-muted-foreground truncate underline decoration-dotted decoration-muted-foreground/40 underline-offset-2">
                 Überschüsse erhalten
@@ -330,14 +348,37 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
           </Explain>
         </div>
 
-        <p className="text-[11px] leading-relaxed text-muted-foreground">
-          Immobilien zählen mit dem Kaufpreis, ohne geschätzte Wertsteigerung. Miete so, wie sie gebucht ist: ohne
-          pauschalen Leerstand, Ausfälle und Minderungen nur aus Tickets. Monate, in denen du selbst drin gewohnt hast,
-          zählen mit der eingetragenen Miete, weil du dir diese Miete gespart hast. Die Rücklage zählt nicht als Kosten, weil sie bei
-          der Eigentümergemeinschaft liegt und echte Reparaturen als Tickets drin sind.
-          {taxOn ? " Immobilien nach Steuern mit AfA, S&P 500 ohne Steuer, weil nichts verkauft ist." : " Alles vor Steuern."}
-          {priceLabel ? ` ${priceLabel}.` : ""}
-        </p>
+        <div className="flex flex-wrap gap-1.5">
+          <Chip hint="Die Wohnungen zählen mit dem Kaufpreis, ohne geschätzte Wertsteigerung. Kaufnebenkosten stecken nicht darin.">
+            Kaufpreis statt Marktwert
+          </Chip>
+          <Chip hint="Bis heute zählt die Miete so, wie sie gebucht ist. Ausfälle und Minderungen kommen nur aus Tickets.">
+            Miete wie gebucht
+          </Chip>
+          <Chip hint="Bis heute keine Rücklage als Kosten. Die echten Reparaturen stehen als Tickets drin.">
+            Reparaturen aus Tickets
+          </Chip>
+          <Chip hint="Monate, in denen du selbst drin gewohnt hast, zählen mit der eingetragenen Miete. Die hast du dir gespart.">
+            Selbst gewohnt
+          </Chip>
+          <Chip hint="Überschüsse liegen nicht herum, sie gehen sofort in denselben S&P-500-ETF. Würde man sie stattdessen auf beiden Seiten entnehmen, bliebe der Abstand gleich.">
+            Überschüsse angelegt
+          </Chip>
+          <Chip
+            hint={
+              taxOn
+                ? "Immobilien nach Steuern mit AfA. Der S&P 500 ohne Steuer, weil nichts verkauft ist."
+                : "Beide Seiten vor Steuern. Mit dem Schalter oben zählt die Steuer bei den Immobilien mit."
+            }
+          >
+            {taxOn ? "Nach Steuern" : "Vor Steuern"}
+          </Chip>
+          {priceLabel && (
+            <Chip hint="ETF auf den S&P 500 in Euro, mit Kursgewinnen und Dividenden. Die kleine jährliche Vorabpauschale ist nicht gerechnet.">
+              {priceLabel}
+            </Chip>
+          )}
+        </div>
       </section>
 
       <section className="bg-card border border-border rounded-xl p-5 flex flex-col gap-5 min-w-0">
@@ -461,6 +502,16 @@ function Stat({
   return hint ? <Explain hint={hint}>{card}</Explain> : card;
 }
 
+function Chip({ hint, children }: { hint: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <Explain hint={hint}>
+      <span className="cursor-help rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:text-[var(--ink)] hover:border-white/20 transition-colors">
+        {children}
+      </span>
+    </Explain>
+  );
+}
+
 function OutlookValue({
   label,
   value,
@@ -523,7 +574,7 @@ function MoneyTooltip({ active, payload, showIndex }: TooltipProps<ChartRow> & {
       <p style={{ color: COLOR_INVESTED }}>Aus deiner Tasche: {eur(row.invested)}</p>
       <p style={{ color: COLOR_PROPERTY }}>Immobilien: {eur(row.property)}</p>
       <p className="text-muted-foreground pl-2">
-        Kaufpreis minus Restschuld {eur(row.equity)}, Überschüsse {eur(row.received)}
+        Kaufpreis minus Restschuld {eur(row.equity)}, Überschüsse angelegt {eur(row.surplusValue)}
       </p>
       {showIndex && row.index != null && <p style={{ color: COLOR_INDEX }}>S&amp;P 500: {eur(row.index)}</p>}
     </div>
@@ -642,7 +693,7 @@ function MoneyChart({ months, showIndex }: { months: LedgerMonth[]; showIndex: b
       </ResponsiveContainer>
       <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
         <LegendItem color={COLOR_INVESTED} dashed label="Aus deiner Tasche" />
-        <LegendItem color={COLOR_PROPERTY} label="Immobilien (Kaufpreis minus Restschuld plus Überschüsse)" />
+        <LegendItem color={COLOR_PROPERTY} label="Immobilien (Kaufpreis minus Restschuld plus angelegte Überschüsse)" />
         {showIndex && <LegendItem color={COLOR_INDEX} label="S&P 500" />}
         {hasFuture && <span className="text-[10px] text-muted-foreground">gestrichelt: Ausblick</span>}
       </div>

@@ -18,10 +18,14 @@ import { calculateMortgage } from "@/features/mortgage/calculations";
 //     maintenance reserve is not a cost here (it stays with the owners'
 //     association; real repairs are tickets).
 //   • Before tax, unless asked with tax (AfA) on the property side.
+//   • Surpluses do not lie idle: each one goes into the same ETF on the property
+//     side, so both worlds keep all their money invested. (Taking them out of
+//     the index instead would give the same gap between the two.)
 //   • Outlook: optionally the same ledger runs on for some years. Rents stay as
-//     they are (booked changes still apply), no appreciation, the loan is paid
-//     down as planned, no new investments. The index grows at its long-run
-//     average (SP500_OUTLOOK_RETURN).
+//     they are (booked changes still apply), minus the flat vacancy and the
+//     maintenance reserve (it stands in for repairs, which have no tickets
+//     yet), no appreciation, the loan is paid down as planned, no new
+//     investments. The index grows at its long-run average (SP500_OUTLOOK_RETURN).
 
 /** Long-run average yearly return of the S&P 500 with dividends, used for the outlook. */
 export const SP500_OUTLOOK_RETURN = 0.1;
@@ -55,7 +59,9 @@ export type LedgerMonth = {
   equity: number;
   /** Surpluses and one-off income received so far, €. */
   received: number;
-  /** equity + received: the property side, €. */
+  /** What those surpluses are worth, invested in the index as they came, €. */
+  surplusValue: number;
+  /** equity + surplusValue: the property side, €. */
   property: number;
   /** The same flows in the index, €. null where no price is known. */
   index: number | null;
@@ -90,13 +96,18 @@ export type Benchmark = {
   topUps: number;
   /** Surpluses and one-off income received, €. */
   received: number;
+  /** Their value today, invested in the index, €. */
+  surplusValue: number;
   invested: number;
   /** Equity + closing costs + ticket payments: the base of the rent return, €. */
   capital: number;
   equity: number;
-  /** equity + received, €. */
+  /** equity + surplusValue, €. */
   property: number;
   index: number | null;
+  /** Outlook: rent lost to the flat vacancy and the reserve in its first month, €. */
+  outlookVacancy: number;
+  outlookReserve: number;
   /** Index return since the first payment, % per year (plain % under 12 months). */
   indexReturnPct: number | null;
   indexAnnualised: boolean;
@@ -127,6 +138,9 @@ type PropertyMonth = {
   flow: number;
   /** One-off income received in the month, €. */
   ticketIn: number;
+  /** Outlook months: rent lost to the flat vacancy and the reserve, €. */
+  vacancy: number;
+  reserve: number;
   /** Rent minus costs and rate (can be negative), €. */
   running: number;
   /** Income tax effect of the month, €: positive = saving. 0 without tax. */
@@ -179,6 +193,7 @@ function propertyMonths(
   let balance = mortgage.loanAmount;
   let rent = inputs.kaltmiete;
   let nicht = inputs.nichtUmlagefaehig;
+  let ruecklagen = inputs.ruecklagen;
   let vacantMonths = 0;
   let cost = inputs.kaufpreis;
   let capital = 0;
@@ -188,6 +203,8 @@ function propertyMonths(
   const taxInfo = withTax ? inputs.tax : undefined;
   const afaRate = (taxInfo?.afaPct ?? 2) / 100;
   let afaBase = taxInfo ? taxInfo.bemessungsgrundlage * (taxInfo.gebaeudeanteilPct / 100) : 0;
+  // The building can be written off once: AfA stops when the basis is used up.
+  let afaLeft = afaBase;
   const rateTax = taxInfo ? taxInfo.steuersatz / 100 : 0;
   // Deductions spread over later months (Erhaltungsaufwand "verteilt").
   const spread = new Map<number, number>();
@@ -196,6 +213,7 @@ function propertyMonths(
     if (how === "keine") return 0;
     if (how === "afa") {
       afaBase += amount;
+      afaLeft += amount;
       return 0;
     }
     if (how === "verteilt") {
@@ -252,6 +270,7 @@ function propertyMonths(
           break;
         case "kosten":
           if (it.newNichtUmlagefaehig != null) nicht = it.newNichtUmlagefaehig;
+          if (it.newRuecklagen != null) ruecklagen = it.newRuecklagen;
           break;
       }
     }
@@ -268,13 +287,20 @@ function propertyMonths(
     // the rent result carries a month's interest from the first month on.
     const accruedInterest = balance * r;
 
+    const future = i > nowIdx;
     let netRent = rent;
     if (vacantMonths > 0) {
       netRent = 0;
       vacantMonths -= 1;
     }
-    const operating = netRent - nicht;
-    const afa = taxInfo ? (afaBase * afaRate) / 12 : 0;
+    // The past has the real lost rent and repairs (tickets); the outlook has no
+    // tickets, so it carries the flat vacancy and the maintenance reserve.
+    const vacancy = future ? netRent * (inputs.leerstand / 100) : 0;
+    const reserve = future ? ruecklagen : 0;
+    netRent -= vacancy;
+    const operating = netRent - nicht - reserve;
+    const afa = taxInfo ? Math.min(afaLeft, (afaBase * afaRate) / 12) : 0;
+    afaLeft -= afa;
     const taxable = netRent + taxableIncome - nicht - accruedInterest - afa - deductible;
     const tax = taxInfo ? -taxable * rateTax : 0;
     // The tax counts in the month it arises (in reality with the tax return).
@@ -285,6 +311,8 @@ function propertyMonths(
     out.set(i, {
       flow: equityPaid + closingCosts + ticketOut,
       ticketIn,
+      vacancy,
+      reserve,
       running,
       tax,
       afa,
@@ -320,6 +348,9 @@ export function calculateBenchmark(
     ticketPayments: 0,
     topUps: 0,
     received: 0,
+    surplusValue: 0,
+    outlookVacancy: 0,
+    outlookReserve: 0,
     invested: 0,
     capital: 0,
     equity: 0,
@@ -363,6 +394,9 @@ export function calculateBenchmark(
   let invested = 0;
   let received = 0;
   let units = 0;
+  // Index units bought with the surpluses on the property side.
+  let surplusUnits = 0;
+  let surplusCash = 0;
   const monthGains: number[] = [];
   const monthCapitals: number[] = [];
   const yearAcc = new Map<number, { gain: number; capitalSum: number; n: number; from: number; to: number }>();
@@ -379,6 +413,7 @@ export function calculateBenchmark(
     let gain = 0;
     let capital = 0;
     let running = 0;
+    let surplusIn = 0;
     for (const m of perProperty) {
       const row = m.get(i);
       if (!row) continue;
@@ -387,7 +422,11 @@ export function calculateBenchmark(
       gain += row.gain;
       capital += row.capital;
       running += row.running;
-      received += row.ticketIn;
+      surplusIn += row.ticketIn;
+      if (future && i === nowIdx + 1) {
+        totals.outlookVacancy += row.vacancy;
+        totals.outlookReserve += row.reserve;
+      }
       if (future) continue;
       totals.equityPaid += row.equityPaid;
       totals.closingCosts += row.closingCosts;
@@ -399,19 +438,27 @@ export function calculateBenchmark(
     // surplus pays another's shortfall. Only a shortfall of the whole portfolio
     // is money out of pocket (and goes into the index too).
     const topUp = Math.max(0, -running);
-    received += Math.max(0, running);
+    surplusIn += Math.max(0, running);
+    received += surplusIn;
     flow += topUp;
     if (!future) totals.topUps += topUp;
     invested += flow;
     const price = !indexUsable ? null : future ? outlookPrice(i) : priceAt(i);
-    if (price != null) units += flow / price;
+    if (price != null) {
+      units += flow / price;
+      surplusUnits += surplusIn / price;
+    } else {
+      surplusCash += surplusIn;
+    }
+    const surplusValue = surplusCash + (price != null ? surplusUnits * price : 0);
     months.push({
       ym: toYm(i),
       flow,
       invested,
       equity,
       received,
-      property: equity + received,
+      surplusValue,
+      property: equity + surplusValue,
       index: price != null ? units * price : null,
       future,
     });
@@ -474,6 +521,9 @@ export function calculateBenchmark(
     ticketPayments: totals.ticketPayments,
     topUps: totals.topUps,
     received: last.received,
+    surplusValue: last.surplusValue,
+    outlookVacancy: totals.outlookVacancy,
+    outlookReserve: totals.outlookReserve,
     invested: last.invested,
     capital: totals.capital,
     equity: last.equity,
