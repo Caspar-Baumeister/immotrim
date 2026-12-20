@@ -67,9 +67,9 @@ export default function DashboardPage() {
   const atCost = portfolio.map((p) => ({ ...p, inputs: { ...p.inputs, wertentwicklung: 0 } }));
   const appreciationSeries = calculatePortfolioAppreciationSeries(atCost);
   const wealthSeries = calculatePortfolioWealthSeries(atCost);
-  const benchmark = calculateBenchmark(portfolio, series);
+  const benchmark = calculateBenchmark(portfolio, series, new Date(), { outlookYears: 20 });
   const benchmarkTax = portfolio.some((p) => p.inputs.tax)
-    ? calculateBenchmark(portfolio, series, new Date(), { withTax: true })
+    ? calculateBenchmark(portfolio, series, new Date(), { withTax: true, outlookYears: 20 })
     : null;
   const equityAtCost = kpis.totalPurchasePrice - kpis.outstandingLoanBalance;
   const ltv = kpis.totalPurchasePrice > 0

@@ -18,7 +18,7 @@ import { useState } from "react";
 import { Info } from "lucide-react";
 import { Tooltip as HoverTip, TooltipContent as HoverTipContent, TooltipTrigger as HoverTipTrigger } from "@/components/ui/tooltip";
 import { formatCurrency, formatPercent } from "@/lib/utils";
-import type { Benchmark, IndexSeries, LedgerMonth, YearReturn } from "../calculations";
+import { SP500_OUTLOOK_RETURN, type Benchmark, type IndexSeries, type LedgerMonth, type YearReturn } from "../calculations";
 
 const MONTHS = ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sep.", "Okt.", "Nov.", "Dez."];
 
@@ -76,10 +76,17 @@ type Props = {
  */
 export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPct, netYieldPct, taxPerYear }: Props) {
   const [withTax, setWithTax] = useState(false);
+  const [outlook, setOutlook] = useState<number>(10);
   const canTax = benchmarkTax != null && benchmarkTax.taxedCount > 0;
   const b = withTax && canTax ? benchmarkTax! : benchmark;
   const taxOn = withTax && canTax;
   if (b.months.length === 0) return null;
+
+  // Months up to today plus the chosen outlook.
+  const pastCount = b.months.filter((m) => !m.future).length;
+  const chartMonths = b.months.slice(0, pastCount + outlook * 12);
+  const outlookEnd = outlook > 0 && chartMonths.length > pastCount ? chartMonths[chartMonths.length - 1] : null;
+  const outlookPct = Math.round(SP500_OUTLOOK_RETURN * 100);
 
   const rentReturnNow = b.trailingCapital > 0 ? (b.trailingGain / b.trailingMonths) * 12 / b.trailingCapital * 100 : 0;
   const rentReturnAfterTax =
@@ -110,7 +117,7 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
     {
       label: "Zuzahlungen",
       value: b.topUps,
-      hint: "Monate, in denen die Miete Rate und nicht umlagefähige Kosten nicht gedeckt hat. Die Differenz hast du aus eigener Tasche gezahlt.",
+      hint: "Monate, in denen die Mieten aller Wohnungen zusammen Raten und nicht umlagefähige Kosten nicht gedeckt haben. Die Differenz hast du aus eigener Tasche gezahlt. Ein Überschuss der einen Wohnung deckt das Minus der anderen.",
     },
   ].filter((p) => Math.abs(p.value) >= 0.5);
 
@@ -222,7 +229,73 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
           </Stat>
         </div>
 
-        <MoneyChart months={b.months} showIndex={hasIndex} />
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Explain
+              hint={`Ausblick: Die Rechnung läuft einfach weiter. Mieten bleiben wie heute (gebuchte Änderungen gelten), keine Mieterhöhungen und keine Wertsteigerung. Der Kredit wird weiter planmäßig getilgt, die Überschüsse fließen dir zu. Du steckst nichts mehr nach. Der S&P 500 wächst mit seinem langjährigen Schnitt von rund ${outlookPct} % pro Jahr mit Dividenden. Der Kurs schwankt in Wirklichkeit stark.`}
+            >
+              <span className="text-xs text-muted-foreground cursor-help underline decoration-dotted decoration-muted-foreground/40 underline-offset-2">
+                Ausblick
+              </span>
+            </Explain>
+            <div className="flex rounded-full border border-border p-0.5 text-[11px]">
+              {[0, 5, 10, 20].map((y) => (
+                <button
+                  key={y}
+                  type="button"
+                  onClick={() => setOutlook(y)}
+                  aria-pressed={outlook === y}
+                  className={`rounded-full px-2.5 py-0.5 transition-colors ${outlook === y ? "bg-white/10 text-[var(--ink)]" : "text-muted-foreground hover:text-[var(--ink)]"}`}
+                >
+                  {y === 0 ? "Heute" : `${y} Jahre`}
+                </button>
+              ))}
+            </div>
+          </div>
+          <MoneyChart months={chartMonths} showIndex={hasIndex} />
+          {outlookEnd && (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <OutlookValue
+                label={`Aus deiner Tasche ${outlookEnd.ym.slice(0, 4)}`}
+                value={eur(outlookEnd.invested)}
+                color={COLOR_INVESTED}
+                hint={
+                  outlookEnd.invested - b.invested >= 0.5
+                    ? `Wie heute plus ${eur(outlookEnd.invested - b.invested)} Zuzahlungen in Monaten, in denen die Miete Rate und Kosten nicht deckt. Die gehen auch in den S&P 500.`
+                    : "Wie heute. Du steckst nichts mehr nach, weil die Miete Rate und Kosten deckt."
+                }
+              />
+              <OutlookValue
+                label={`Immobilien ${outlookEnd.ym.slice(0, 4)}`}
+                value={eur(outlookEnd.property)}
+                color={COLOR_PROPERTY}
+                delta={outlookEnd.property - outlookEnd.invested}
+                hint={
+                  <>
+                    <HintRows
+                      rows={[
+                        ["Kaufpreis minus Restschuld", eur(outlookEnd.equity)],
+                        [taxOn ? "Überschüsse nach Steuern" : "Überschüsse aus der Miete", eur(outlookEnd.received)],
+                      ]}
+                      total={["Summe", eur(outlookEnd.property)]}
+                    />
+                    Mit den Mieten von heute, ohne Mieterhöhung und ohne Wertsteigerung. Die Restschuld sinkt weiter, die
+                    Überschüsse sammeln sich ohne Zinsen an.
+                  </>
+                }
+              />
+              {hasIndex && outlookEnd.index != null && (
+                <OutlookValue
+                  label={`S&P 500 ${outlookEnd.ym.slice(0, 4)}`}
+                  value={eur(outlookEnd.index)}
+                  color={COLOR_INDEX}
+                  delta={outlookEnd.index - outlookEnd.invested}
+                  hint={`Das Depot von heute (${eur(b.index!)}) wächst mit rund ${outlookPct} % pro Jahr weiter, dem langjährigen Schnitt mit Dividenden. Keine Steuer, weil nichts verkauft ist.`}
+                />
+              )}
+            </div>
+          )}
+        </div>
 
         <div className="grid grid-cols-1 gap-x-8 gap-y-1.5 sm:grid-cols-2">
           {paidIn.map((p) => (
@@ -247,7 +320,7 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
               </div>
             </Explain>
           )}
-          <Explain hint="Monate, in denen nach Rate und nicht umlagefähigen Kosten Geld übrig blieb, plus einmalige Einnahmen. Dieses Geld ist bei dir angekommen und zählt als Ertrag der Immobilien.">
+          <Explain hint="Monate, in denen über alle Wohnungen nach Raten und nicht umlagefähigen Kosten Geld übrig blieb, plus einmalige Einnahmen. Dieses Geld ist bei dir angekommen und zählt als Ertrag der Immobilien.">
             <div className="flex justify-between gap-3 text-xs">
               <span className="text-muted-foreground truncate underline decoration-dotted decoration-muted-foreground/40 underline-offset-2">
                 Überschüsse erhalten
@@ -388,6 +461,39 @@ function Stat({
   return hint ? <Explain hint={hint}>{card}</Explain> : card;
 }
 
+function OutlookValue({
+  label,
+  value,
+  color,
+  delta,
+  hint,
+}: {
+  label: string;
+  value: string;
+  color: string;
+  delta?: number;
+  hint: React.ReactNode;
+}) {
+  return (
+    <Explain hint={hint}>
+      <div className="flex items-baseline justify-between gap-2 rounded-lg border border-dashed border-border px-3 py-2 cursor-help min-w-0">
+        <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground min-w-0">
+          <span aria-hidden="true" className="h-2 w-2 rounded-full shrink-0" style={{ background: color }} />
+          <span className="truncate">{label}</span>
+        </span>
+        <span className="text-right">
+          <span className="block text-sm font-semibold tabular-nums text-[var(--ink)]">{value}</span>
+          {delta != null && (
+            <span className="block text-[10px]">
+              <Delta value={delta} />
+            </span>
+          )}
+        </span>
+      </div>
+    </Explain>
+  );
+}
+
 function Delta({ value }: { value: number }) {
   return (
     <span className={`font-medium tabular-nums ${value < 0 ? "text-red-400" : "text-emerald-400"}`}>
@@ -398,12 +504,22 @@ function Delta({ value }: { value: number }) {
 
 type TooltipProps<T> = { active?: boolean; payload?: { payload: T }[] };
 
-function MoneyTooltip({ active, payload, showIndex }: TooltipProps<LedgerMonth> & { showIndex: boolean }) {
+type ChartRow = LedgerMonth & {
+  pastProperty?: number;
+  pastIndex?: number | null;
+  futureProperty?: number;
+  futureIndex?: number | null;
+};
+
+function MoneyTooltip({ active, payload, showIndex }: TooltipProps<ChartRow> & { showIndex: boolean }) {
   const row = active ? payload?.[0]?.payload : undefined;
   if (!row) return null;
   return (
     <div className="bg-popover border border-border rounded-lg px-3 py-2 text-xs shadow-xl space-y-0.5">
-      <p className="text-muted-foreground mb-1">{monthLabel(row.ym)}</p>
+      <p className="text-muted-foreground mb-1">
+        {monthLabel(row.ym)}
+        {row.future ? " (Ausblick)" : ""}
+      </p>
       <p style={{ color: COLOR_INVESTED }}>Aus deiner Tasche: {eur(row.invested)}</p>
       <p style={{ color: COLOR_PROPERTY }}>Immobilien: {eur(row.property)}</p>
       <p className="text-muted-foreground pl-2">
@@ -415,18 +531,31 @@ function MoneyTooltip({ active, payload, showIndex }: TooltipProps<LedgerMonth> 
 }
 
 function MoneyChart({ months, showIndex }: { months: LedgerMonth[]; showIndex: boolean }) {
-  // One tick per January; short histories get a tick per quarter instead.
+  // Past lines solid, outlook dashed; today's month belongs to both so they meet.
+  const lastPast = months.reduce((k, m, i) => (m.future ? k : i), 0);
+  const rows: ChartRow[] = months.map((m, i) => ({
+    ...m,
+    pastProperty: i <= lastPast ? m.property : undefined,
+    pastIndex: i <= lastPast ? m.index : undefined,
+    futureProperty: i >= lastPast ? m.property : undefined,
+    futureIndex: i >= lastPast ? m.index : undefined,
+  }));
+  const hasFuture = lastPast < months.length - 1;
+  const todayYm = months[lastPast]?.ym;
+
+  // Ticks on Januaries, thinned to at most eight; short histories get quarters.
   const januaries = months.filter((m) => m.ym.endsWith("-01")).map((m) => m.ym);
+  const step = Math.max(1, Math.ceil(januaries.length / 8));
   const ticks =
     januaries.length >= 2
-      ? januaries
+      ? januaries.filter((_, i) => i % step === 0)
       : months.filter((_, i) => i % Math.max(1, Math.ceil(months.length / 5)) === 0).map((m) => m.ym);
   const byYear = januaries.length >= 2;
 
   return (
     <div>
       <ResponsiveContainer width="100%" height={260}>
-        <ComposedChart data={months} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+        <ComposedChart data={rows} margin={{ top: 14, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
           <XAxis
             dataKey="ym"
@@ -445,6 +574,14 @@ function MoneyChart({ months, showIndex }: { months: LedgerMonth[]; showIndex: b
             width={52}
           />
           <Tooltip content={<MoneyTooltip showIndex={showIndex} />} cursor={{ stroke: "var(--chart-reference)" }} />
+          {hasFuture && todayYm && (
+            <ReferenceLine
+              x={todayYm}
+              stroke="var(--chart-reference)"
+              strokeDasharray="2 3"
+              label={{ value: "heute", position: "top", fontSize: 10, fill: "#8a8a8a" }}
+            />
+          )}
           <Line
             type="linear"
             dataKey="invested"
@@ -457,22 +594,47 @@ function MoneyChart({ months, showIndex }: { months: LedgerMonth[]; showIndex: b
           />
           <Line
             type="linear"
-            dataKey="property"
+            dataKey="pastProperty"
             stroke={COLOR_PROPERTY}
             strokeWidth={2}
             dot={false}
             activeDot={{ r: 3, fill: COLOR_PROPERTY }}
             isAnimationActive={false}
           />
+          {hasFuture && (
+            <Line
+              type="linear"
+              dataKey="futureProperty"
+              stroke={COLOR_PROPERTY}
+              strokeWidth={2}
+              strokeDasharray="6 4"
+              strokeOpacity={0.7}
+              dot={false}
+              activeDot={{ r: 3, fill: COLOR_PROPERTY }}
+              isAnimationActive={false}
+            />
+          )}
           {showIndex && (
             <Line
               type="linear"
-              dataKey="index"
+              dataKey="pastIndex"
               stroke={COLOR_INDEX}
               strokeWidth={2}
               dot={false}
               activeDot={{ r: 3, fill: COLOR_INDEX }}
-              connectNulls
+              isAnimationActive={false}
+            />
+          )}
+          {showIndex && hasFuture && (
+            <Line
+              type="linear"
+              dataKey="futureIndex"
+              stroke={COLOR_INDEX}
+              strokeWidth={2}
+              strokeDasharray="6 4"
+              strokeOpacity={0.7}
+              dot={false}
+              activeDot={{ r: 3, fill: COLOR_INDEX }}
               isAnimationActive={false}
             />
           )}
@@ -482,6 +644,7 @@ function MoneyChart({ months, showIndex }: { months: LedgerMonth[]; showIndex: b
         <LegendItem color={COLOR_INVESTED} dashed label="Aus deiner Tasche" />
         <LegendItem color={COLOR_PROPERTY} label="Immobilien (Kaufpreis minus Restschuld plus Überschüsse)" />
         {showIndex && <LegendItem color={COLOR_INDEX} label="S&P 500" />}
+        {hasFuture && <span className="text-[10px] text-muted-foreground">gestrichelt: Ausblick</span>}
       </div>
     </div>
   );

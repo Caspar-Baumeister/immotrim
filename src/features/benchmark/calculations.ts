@@ -17,7 +17,14 @@ import { calculateMortgage } from "@/features/mortgage/calculations";
 //     Rent counts as booked: no flat vacancy, only lost rent from tickets. The
 //     maintenance reserve is not a cost here (it stays with the owners'
 //     association; real repairs are tickets).
-//   • Before tax.
+//   • Before tax, unless asked with tax (AfA) on the property side.
+//   • Outlook: optionally the same ledger runs on for some years. Rents stay as
+//     they are (booked changes still apply), no appreciation, the loan is paid
+//     down as planned, no new investments. The index grows at its long-run
+//     average (SP500_OUTLOOK_RETURN).
+
+/** Long-run average yearly return of the S&P 500 with dividends, used for the outlook. */
+export const SP500_OUTLOOK_RETURN = 0.1;
 
 export type BenchmarkProperty = {
   id: string;
@@ -52,6 +59,8 @@ export type LedgerMonth = {
   property: number;
   /** The same flows in the index, €. null where no price is known. */
   index: number | null;
+  /** Outlook month (after today). */
+  future: boolean;
 };
 
 export type YearReturn = {
@@ -114,12 +123,10 @@ const toIndex = (ym: string): number | null => {
 const toYm = (i: number): string => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
 
 type PropertyMonth = {
-  /** Money paid in for this property in the month, €. */
+  /** Equity, closing costs and ticket payments of the month, €. */
   flow: number;
-  /** Surplus or one-off income received in the month, €. */
-  received: number;
-  /** Shortfall paid on top in the month, €. */
-  topUp: number;
+  /** One-off income received in the month, €. */
+  ticketIn: number;
   /** Rent minus costs and rate (can be negative), €. */
   running: number;
   /** Income tax effect of the month, €: positive = saving. 0 without tax. */
@@ -139,7 +146,12 @@ type PropertyMonth = {
  * One property from its first month to `nowIdx`, keyed by month index.
  * Returns null when the property has no usable start date.
  */
-function propertyMonths(p: BenchmarkProperty, nowIdx: number, withTax: boolean): Map<number, PropertyMonth> | null {
+function propertyMonths(
+  p: BenchmarkProperty,
+  nowIdx: number,
+  endIdx: number,
+  withTax: boolean,
+): Map<number, PropertyMonth> | null {
   const { inputs } = p;
   // The loan start is the property's start everywhere else too (balance, charts);
   // the purchase date from the report details only steps in when it is missing.
@@ -158,7 +170,7 @@ function propertyMonths(p: BenchmarkProperty, nowIdx: number, withTax: boolean):
   const byMonth = new Map<number, TicketItem[]>();
   for (const it of [...(p.items ?? [])].sort((a, b) => a.date.localeCompare(b.date))) {
     const idx = toIndex(it.date);
-    if (idx == null || idx > nowIdx) continue;
+    if (idx == null || idx > endIdx) continue;
     const at = Math.max(start, idx);
     byMonth.set(at, [...(byMonth.get(at) ?? []), it]);
   }
@@ -194,7 +206,7 @@ function propertyMonths(p: BenchmarkProperty, nowIdx: number, withTax: boolean):
     return amount; // "sofort"
   };
 
-  for (let i = start; i <= nowIdx; i++) {
+  for (let i = start; i <= endIdx; i++) {
     let ticketOut = 0;
     let ticketIn = 0;
     let deductible = spread.get(i) ?? 0;
@@ -268,13 +280,11 @@ function propertyMonths(p: BenchmarkProperty, nowIdx: number, withTax: boolean):
     // The tax counts in the month it arises (in reality with the tax return).
     const running = operating - rate + tax;
     const gain = operating - accruedInterest + ticketIn + tax;
-    const topUp = Math.max(0, -running);
     capital += equityPaid + closingCosts + ticketOut;
 
     out.set(i, {
-      flow: equityPaid + closingCosts + ticketOut + topUp,
-      received: Math.max(0, running) + ticketIn,
-      topUp,
+      flow: equityPaid + closingCosts + ticketOut,
+      ticketIn,
       running,
       tax,
       afa,
@@ -293,12 +303,13 @@ export function calculateBenchmark(
   properties: BenchmarkProperty[],
   series: IndexSeries | null,
   now: Date = new Date(),
-  opts: { withTax?: boolean } = {},
+  opts: { withTax?: boolean; outlookYears?: number } = {},
 ): Benchmark {
   const nowIdx = now.getFullYear() * 12 + now.getMonth();
   const withTax = opts.withTax === true;
+  const endIdx = nowIdx + Math.max(0, Math.round(opts.outlookYears ?? 0)) * 12;
   const perProperty = properties
-    .map((p) => propertyMonths(p, nowIdx, withTax))
+    .map((p) => propertyMonths(p, nowIdx, endIdx, withTax))
     .filter((m): m is Map<number, PropertyMonth> => m != null && m.size > 0);
 
   const empty: Benchmark = {
@@ -356,11 +367,18 @@ export function calculateBenchmark(
   const monthCapitals: number[] = [];
   const yearAcc = new Map<number, { gain: number; capitalSum: number; n: number; from: number; to: number }>();
 
-  for (let i = first; i <= nowIdx; i++) {
+  // Outlook prices: today's price growing at the long-run average.
+  const nowPrice = indexUsable ? priceAt(nowIdx) : null;
+  const outlookPrice = (i: number) =>
+    nowPrice != null ? nowPrice * Math.pow(1 + SP500_OUTLOOK_RETURN, (i - nowIdx) / 12) : null;
+
+  for (let i = first; i <= endIdx; i++) {
+    const future = i > nowIdx;
     let flow = 0;
     let equity = 0;
     let gain = 0;
     let capital = 0;
+    let running = 0;
     for (const m of perProperty) {
       const row = m.get(i);
       if (!row) continue;
@@ -368,16 +386,24 @@ export function calculateBenchmark(
       equity += row.equity;
       gain += row.gain;
       capital += row.capital;
+      running += row.running;
+      received += row.ticketIn;
+      if (future) continue;
       totals.equityPaid += row.equityPaid;
       totals.closingCosts += row.closingCosts;
       totals.ticketPayments += row.ticketPayments;
-      totals.topUps += row.topUp;
       totals.tax += row.tax;
       totals.afa += row.afa;
-      received += row.received;
     }
+    // Surpluses and shortfalls are netted across the portfolio: one flat's
+    // surplus pays another's shortfall. Only a shortfall of the whole portfolio
+    // is money out of pocket (and goes into the index too).
+    const topUp = Math.max(0, -running);
+    received += Math.max(0, running);
+    flow += topUp;
+    if (!future) totals.topUps += topUp;
     invested += flow;
-    const price = indexUsable ? priceAt(i) : null;
+    const price = !indexUsable ? null : future ? outlookPrice(i) : priceAt(i);
     if (price != null) units += flow / price;
     months.push({
       ym: toYm(i),
@@ -387,7 +413,9 @@ export function calculateBenchmark(
       received,
       property: equity + received,
       index: price != null ? units * price : null,
+      future,
     });
+    if (future) continue;
 
     const year = Math.floor(i / 12);
     const acc = yearAcc.get(year) ?? { gain: 0, capitalSum: 0, n: 0, from: (i % 12) + 1, to: (i % 12) + 1 };
@@ -423,7 +451,7 @@ export function calculateBenchmark(
     };
   });
 
-  const last = months[months.length - 1];
+  const last = months[Math.min(months.length, nowIdx - first + 1) - 1];
   let indexReturnPct: number | null = null;
   let indexAnnualised = false;
   const p0 = indexUsable ? priceAt(first) : null;
