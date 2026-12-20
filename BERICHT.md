@@ -186,3 +186,7 @@ Nicht getestet: Stripe-Checkout (Klick vom Sicherheitsfilter blockiert, Code unv
 - Seit 20.12.2026 gibt es einen Ausblick mit Auswahl Heute, 5, 10 oder 20 Jahre (Standard 10). Die Mieten bleiben wie heute, gebuchte Änderungen gelten. Es gibt keine Mieterhöhung, keine Wertsteigerung und kein neues Geld. Der Kredit wird planmäßig getilgt. Der S&P 500 wächst mit 10 % pro Jahr (`SP500_OUTLOOK_RETURN`).
   Überschüsse und Minus werden jetzt über das ganze Portfolio verrechnet. Das Minus der Münchener zählt also nicht mehr als neues Geld.
   Stand 2036 ohne Steuern: 194.906 € aus eigener Tasche, die Immobilien stehen bei 385.056 €, der S&P 500 bei 590.903 €. Mit Steuern stehen die Immobilien bei 336.195 €.
+- Seit 20.12.2026 werden die Überschüsse auf der Immobilienseite sofort im selben S&P-500-ETF angelegt. Der Abstand ist derselbe, als würde man sie auf beiden Seiten entnehmen, die Endwerte sind aber realistisch.
+  Im Ausblick gehen pauschaler Leerstand (117 € im Monat) und Rücklage (226 € im Monat) ab. Die Rücklage steht dort für Reparaturen ohne Ticket. Die AfA endet, wenn die Bemessungsgrundlage aufgebraucht ist (wichtig bei Certas 6,25 % und 7,69 %).
+  Statt Fußnoten gibt es kurze Hinweise zum Drüberfahren.
+  Stand 2036 vor Steuern: Immobilien 466.862 €, S&P 500 590.903 €. Nach Steuern stehen die Immobilien bei 617.952 €.
