@@ -190,3 +190,6 @@ Nicht getestet: Stripe-Checkout (Klick vom Sicherheitsfilter blockiert, Code unv
   Im Ausblick gehen pauschaler Leerstand (117 € im Monat) und Rücklage (226 € im Monat) ab. Die Rücklage steht dort für Reparaturen ohne Ticket. Die AfA endet, wenn die Bemessungsgrundlage aufgebraucht ist (wichtig bei Certas 6,25 % und 7,69 %).
   Statt Fußnoten gibt es kurze Hinweise zum Drüberfahren.
   Stand 2036 vor Steuern: Immobilien 466.862 €, S&P 500 590.903 €. Nach Steuern stehen die Immobilien bei 617.952 €.
+- Seit 20.12.2026 gibt es den Schalter Entnehmen/Anlegen, Standard ist Entnehmen. Beim Entnehmen bleiben die Überschüsse als Geld liegen. Der S&P 500 verkauft im selben Moment denselben Betrag. Darauf fällt Kapitalertragsteuer an: 26,375 % auf den Gewinn, 30 % Teilfreistellung, 2.000 € Freibetrag im Jahr (Caspar ist zusammen veranlagt), Durchschnittskosten als Kaufpreis.
+  Die AfA läuft auf Caspars Wunsch ohne Ende weiter (Annahme: Verkauf oder Ehegattenschaukel).
+  Stand 2036 mit Steuern (29 %) und Entnehmen: Immobilien 400.218 €, S&P 500 414.166 € (darin 5.769 € Kapitalertragsteuer).
