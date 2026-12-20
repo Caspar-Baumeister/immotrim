@@ -67,10 +67,14 @@ export default function DashboardPage() {
   const atCost = portfolio.map((p) => ({ ...p, inputs: { ...p.inputs, wertentwicklung: 0 } }));
   const appreciationSeries = calculatePortfolioAppreciationSeries(atCost);
   const wealthSeries = calculatePortfolioWealthSeries(atCost);
-  const benchmark = calculateBenchmark(portfolio, series, new Date(), { outlookYears: 20 });
-  const benchmarkTax = portfolio.some((p) => p.inputs.tax)
-    ? calculateBenchmark(portfolio, series, new Date(), { withTax: true, outlookYears: 20 })
-    : null;
+  // The S&P 500 comparison in all four variants the section can switch between.
+  const nowDate = new Date();
+  const benchmarkVariants = (withTax: boolean) => ({
+    withdraw: calculateBenchmark(portfolio, series, nowDate, { withTax, outlookYears: 20, surplus: "withdraw" }),
+    reinvest: calculateBenchmark(portfolio, series, nowDate, { withTax, outlookYears: 20, surplus: "reinvest" }),
+  });
+  const benchmarks = benchmarkVariants(false);
+  const benchmarksTax = portfolio.some((p) => p.inputs.tax) ? benchmarkVariants(true) : null;
   const equityAtCost = kpis.totalPurchasePrice - kpis.outstandingLoanBalance;
   const ltv = kpis.totalPurchasePrice > 0
     ? (kpis.outstandingLoanBalance / kpis.totalPurchasePrice) * 100
@@ -129,8 +133,8 @@ export default function DashboardPage() {
             </div>
 
             <BenchmarkSection
-              benchmark={benchmark}
-              benchmarkTax={benchmarkTax}
+              benchmarks={benchmarks}
+              benchmarksTax={benchmarksTax}
               series={series}
               grossYieldPct={kpis.grossRentalYield}
               netYieldPct={kpis.netRentalYield}

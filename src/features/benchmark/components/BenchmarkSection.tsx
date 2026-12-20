@@ -18,7 +18,7 @@ import { useState } from "react";
 import { Info } from "lucide-react";
 import { Tooltip as HoverTip, TooltipContent as HoverTipContent, TooltipTrigger as HoverTipTrigger } from "@/components/ui/tooltip";
 import { formatCurrency, formatPercent } from "@/lib/utils";
-import { SP500_OUTLOOK_RETURN, type Benchmark, type IndexSeries, type LedgerMonth, type YearReturn } from "../calculations";
+import { SAVER_ALLOWANCE, SP500_OUTLOOK_RETURN, type Benchmark, type SurplusMode, type IndexSeries, type LedgerMonth, type YearReturn } from "../calculations";
 
 const MONTHS = ["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sep.", "Okt.", "Nov.", "Dez."];
 
@@ -55,9 +55,10 @@ const dateLabel = (iso: string) => {
 };
 
 type Props = {
-  benchmark: Benchmark;
-  /** The same comparison with income tax on the property side (AfA, interest, costs). null without tax details. */
-  benchmarkTax?: Benchmark | null;
+  /** The comparison per surplus mode, before tax. */
+  benchmarks: Record<SurplusMode, Benchmark>;
+  /** The same with income tax on the property side (AfA, interest, costs). null without tax details. */
+  benchmarksTax?: Record<SurplusMode, Benchmark> | null;
   series: IndexSeries | null;
   /** Today's yields from the portfolio KPIs, %. */
   grossYieldPct: number;
@@ -74,12 +75,15 @@ type Props = {
  * an S&P 500 ETF bought with every euro paid in. Every number explains itself
  * on hover.
  */
-export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPct, netYieldPct, taxPerYear }: Props) {
+export function BenchmarkSection({ benchmarks, benchmarksTax, series, grossYieldPct, netYieldPct, taxPerYear }: Props) {
   const [withTax, setWithTax] = useState(false);
   const [outlook, setOutlook] = useState<number>(10);
-  const canTax = benchmarkTax != null && benchmarkTax.taxedCount > 0;
-  const b = withTax && canTax ? benchmarkTax! : benchmark;
+  const [mode, setMode] = useState<SurplusMode>("withdraw");
+  const canTax = benchmarksTax != null && benchmarksTax.withdraw.taxedCount > 0;
   const taxOn = withTax && canTax;
+  const b = (taxOn ? benchmarksTax! : benchmarks)[mode];
+  const withdraw = mode === "withdraw";
+  const surplusLabel = withdraw ? "Überschüsse als Geld" : "Überschüsse, im S&P 500 angelegt";
   if (b.months.length === 0) return null;
 
   // Months up to today plus the chosen outlook.
@@ -132,17 +136,37 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
               für die Erklärung.
             </p>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-full border border-border p-0.5 text-xs">
+            {(
+              [
+                [
+                  "withdraw",
+                  "Entnehmen",
+                  "Überschüsse kommen bei dir als Geld an und bleiben liegen. Beim S&P 500 wird im selben Moment derselbe Betrag verkauft und versteuert.",
+                ],
+                [
+                  "reinvest",
+                  "Anlegen",
+                  "Überschüsse gehen sofort in denselben S&P-500-ETF. Auf der S&P-Seite bleibt alles im Depot.",
+                ],
+              ] as const
+            ).map(([key, label, hint]) => (
+              <Explain key={key} hint={hint}>
+                <button
+                  type="button"
+                  onClick={() => setMode(key)}
+                  aria-pressed={mode === key}
+                  className={`rounded-full px-2.5 py-0.5 transition-colors ${mode === key ? "bg-white/10 text-[var(--ink)]" : "text-muted-foreground hover:text-[var(--ink)]"}`}
+                >
+                  {label}
+                </button>
+              </Explain>
+            ))}
+          </div>
           {canTax && (
             <Explain
-              hint={
-                <>
-                  Aus: alles vor Steuern.
-                  <br />
-                  An: Bei den Immobilien zählt jeden Monat die Steuerwirkung mit. Miete minus AfA, Zinsen, nicht
-                  umlagefähige Kosten und absetzbare Tickets, mal deinem Steuersatz. Ein Verlust ist Ersparnis, ein Gewinn
-                  kostet Steuer. Beim S&amp;P 500 fällt keine Steuer an, weil du nicht verkauft hättest.
-                </>
-              }
+              hint="Bei den Immobilien zählt jeden Monat die Steuer mit: Miete minus AfA, Zinsen und Kosten, mal deinem Steuersatz."
             >
               <button
                 type="button"
@@ -163,6 +187,7 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
               </button>
             </Explain>
           )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -190,7 +215,7 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
                 <HintRows
                   rows={[
                     ["Kaufpreis minus Restschuld", eur(debtNow)],
-                    ["Überschüsse, im S&P 500 angelegt", eur(b.surplusValue)],
+                    [surplusLabel, eur(b.surplusValue)],
                   ]}
                   total={["Summe", eur(b.property)]}
                 />
@@ -207,7 +232,18 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
             hint={
               hasIndex ? (
                 <>
-                  Jeder Euro aus deiner Tasche geht im selben Monat in einen S&amp;P-500-ETF, mit Dividenden. {priceLabel}.
+                  Jeder Euro aus deiner Tasche geht im selben Monat in einen S&amp;P-500-ETF, mit Dividenden.
+                  {withdraw && (
+                    <HintRows
+                      rows={[
+                        ["Depot", eur(b.index! - b.indexCash)],
+                        ["Entnommen, nach Steuer", eur(b.indexCash)],
+                      ]}
+                      total={["Summe", eur(b.index!)]}
+                    />
+                  )}
+                  {withdraw && b.indexTax >= 0.5 && `Darin ${eur(b.indexTax)} Kapitalertragsteuer. `}
+                  {priceLabel}.
                 </>
               ) : (
                 "Für Käufe vor Juni 2010 gibt es keinen Vergleichskurs."
@@ -292,7 +328,7 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
                     <HintRows
                       rows={[
                         ["Kaufpreis minus Restschuld", eur(outlookEnd.equity)],
-                        ["Überschüsse, im S&P 500 angelegt", eur(outlookEnd.surplusValue)],
+                        [surplusLabel, eur(outlookEnd.surplusValue)],
                       ]}
                       total={["Summe", eur(outlookEnd.property)]}
                     />
@@ -306,7 +342,22 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
                   value={eur(outlookEnd.index)}
                   color={COLOR_INDEX}
                   delta={outlookEnd.index - outlookEnd.invested}
-                  hint={`Das Depot von heute (${eur(b.index!)}) wächst mit rund ${outlookPct} % pro Jahr weiter.`}
+                  hint={
+                    withdraw ? (
+                      <>
+                        <HintRows
+                          rows={[
+                            ["Depot", eur(outlookEnd.index - outlookEnd.indexCash)],
+                            ["Entnommen, nach Steuer", eur(outlookEnd.indexCash)],
+                          ]}
+                          total={["Summe", eur(outlookEnd.index)]}
+                        />
+                        Darin {eur(outlookEnd.indexTax)} Kapitalertragsteuer. Das Depot wächst mit rund {outlookPct} % pro Jahr.
+                      </>
+                    ) : (
+                      `Das Depot von heute (${eur(b.index!)}) wächst mit rund ${outlookPct} % pro Jahr weiter.`
+                    )
+                  }
                 />
               )}
             </div>
@@ -337,7 +388,11 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
             </Explain>
           )}
           <Explain
-            hint={`Was nach Raten und Kosten übrig blieb, über alle Wohnungen zusammen. Jeder Überschuss ging sofort in den S&P 500 und ist heute ${eur(b.surplusValue)} wert.`}
+            hint={
+              withdraw
+                ? "Was nach Raten und Kosten übrig blieb, über alle Wohnungen zusammen. Es liegt als Geld bei dir."
+                : `Was nach Raten und Kosten übrig blieb, über alle Wohnungen zusammen. Jeder Überschuss ging sofort in den S&P 500 und ist heute ${eur(b.surplusValue)} wert.`
+            }
           >
             <div className="flex justify-between gap-3 text-xs">
               <span className="text-muted-foreground truncate underline decoration-dotted decoration-muted-foreground/40 underline-offset-2">
@@ -361,9 +416,27 @@ export function BenchmarkSection({ benchmark, benchmarkTax, series, grossYieldPc
           <Chip hint="Monate, in denen du selbst drin gewohnt hast, zählen mit der eingetragenen Miete. Die hast du dir gespart.">
             Selbst gewohnt
           </Chip>
-          <Chip hint="Überschüsse liegen nicht herum, sie gehen sofort in denselben S&P-500-ETF. Würde man sie stattdessen auf beiden Seiten entnehmen, bliebe der Abstand gleich.">
-            Überschüsse angelegt
-          </Chip>
+          {withdraw ? (
+            <Chip hint="Überschüsse liegen als Geld herum, ohne Zinsen. Beim S&P 500 wird im selben Moment derselbe Betrag entnommen.">
+              Überschüsse entnommen
+            </Chip>
+          ) : (
+            <Chip hint="Überschüsse gehen sofort in denselben S&P-500-ETF. Auf der S&P-Seite bleibt alles im Depot.">
+              Überschüsse angelegt
+            </Chip>
+          )}
+          {withdraw && hasIndex && (
+            <Chip
+              hint={`Auf den Gewinn im verkauften Teil: 26,4 % mit Soli, 30 % Teilfreistellung, ${eur(SAVER_ALLOWANCE)} Freibetrag im Jahr (zusammen veranlagt). Bisher ${eur(b.indexTax)}.`}
+            >
+              Kapitalertragsteuer
+            </Chip>
+          )}
+          {taxOn && (
+            <Chip hint="Die AfA bleibt gleich hoch. Läuft sie aus, wird angenommen, dass du verkaufst oder an deinen Ehepartner überträgst und neu abschreibst.">
+              AfA läuft weiter
+            </Chip>
+          )}
           <Chip
             hint={
               taxOn
@@ -574,7 +647,7 @@ function MoneyTooltip({ active, payload, showIndex }: TooltipProps<ChartRow> & {
       <p style={{ color: COLOR_INVESTED }}>Aus deiner Tasche: {eur(row.invested)}</p>
       <p style={{ color: COLOR_PROPERTY }}>Immobilien: {eur(row.property)}</p>
       <p className="text-muted-foreground pl-2">
-        Kaufpreis minus Restschuld {eur(row.equity)}, Überschüsse angelegt {eur(row.surplusValue)}
+        Kaufpreis minus Restschuld {eur(row.equity)}, Überschüsse {eur(row.surplusValue)}
       </p>
       {showIndex && row.index != null && <p style={{ color: COLOR_INDEX }}>S&amp;P 500: {eur(row.index)}</p>}
     </div>
@@ -693,7 +766,7 @@ function MoneyChart({ months, showIndex }: { months: LedgerMonth[]; showIndex: b
       </ResponsiveContainer>
       <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
         <LegendItem color={COLOR_INVESTED} dashed label="Aus deiner Tasche" />
-        <LegendItem color={COLOR_PROPERTY} label="Immobilien (Kaufpreis minus Restschuld plus angelegte Überschüsse)" />
+        <LegendItem color={COLOR_PROPERTY} label="Immobilien (Kaufpreis minus Restschuld plus Überschüsse)" />
         {showIndex && <LegendItem color={COLOR_INDEX} label="S&P 500" />}
         {hasFuture && <span className="text-[10px] text-muted-foreground">gestrichelt: Ausblick</span>}
       </div>
